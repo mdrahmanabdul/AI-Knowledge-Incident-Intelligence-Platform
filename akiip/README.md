@@ -56,11 +56,55 @@ docker exec -it akiip-postgres psql -U akiip -d akiip -c "\dt"
 
 Rule: never edit `V1__init.sql` after it ran; add `V2__...sql` instead.
 
-### 3. Ask the LLM through Spring AI (Day 2)
+### 3. Security: Keycloak login + JWT (Day 4)
+
+Every API call (except `/actuator/health` and `/actuator/info`) needs a Keycloak access token.
+The `akiip` realm is imported automatically from `deploy/docker-compose/keycloak/akiip-realm.json`
+when the Keycloak container is created. After pulling a changed realm file:
+
+```powershell
+docker compose -f deploy/docker-compose/docker-compose.yml up -d --force-recreate keycloak
+```
+
+**Test users** (realm `akiip`, all in tenant `00000000-0000-0000-0000-000000000001`):
+
+| User / password | Groups | Can call `/api/v1/admin/ping` |
+|---|---|---|
+| alice / alice | payments-team, sre | no (403) |
+| bob / bob | payments-team | no (403) |
+| carol / carol | platform-admins | yes |
+
+**Clients:** `akiip-web` (React app, Authorization Code + PKCE), `akiip-cli` (local dev only,
+password grant for curl/Postman), `akiip-api` (the audience our services require).
+
+**Get a token and call the API (PowerShell):**
+
+```powershell
+$token = (Invoke-RestMethod -Method Post `
+  -Uri http://localhost:8180/realms/akiip/protocol/openid-connect/token `
+  -Body @{ client_id='akiip-cli'; grant_type='password'; username='alice'; password='alice' }).access_token
+
+Invoke-RestMethod http://localhost:8081/api/v1/me -Headers @{ Authorization = "Bearer $token" }
+```
+
+Expected: your username, `tenantId` and `groups`. Without the header you get
+`401` with an `application/problem+json` body. Paste the token into https://jwt.io to see its claims.
+
+What the services check on every request: signature (Keycloak's public keys), issuer
+`http://localhost:8180/realms/akiip`, expiry, and audience `akiip-api`. Keycloak groups become
+authorities `GROUP_<name>` for `@PreAuthorize`. All errors use RFC 9457 problem details.
+
+Security tests (no Keycloak needed, they use fake tokens):
+
+```powershell
+mvn -pl query-service -am test
+```
+
+### 4. Ask the LLM through Spring AI (Day 2)
 
 ```powershell
 mvn -pl query-service spring-boot:run
-curl.exe "http://localhost:8081/api/v1/dev/ask?q=What%20is%20Apache%20Kafka%3F"
+curl.exe -H "Authorization: Bearer $token" "http://localhost:8081/api/v1/dev/ask?q=What%20is%20Apache%20Kafka%3F"
 ```
 
 ### Service ports
@@ -80,3 +124,6 @@ curl.exe "http://localhost:8081/api/v1/dev/ask?q=What%20is%20Apache%20Kafka%3F"
 | `model "llama3.2:3b" not found` | `ollama pull llama3.2:3b` |
 | Flyway `checksum mismatch` | An applied migration was edited. Add a new V2 instead; for a local reset: `docker compose -f deploy/docker-compose/docker-compose.yml down -v` |
 | Eclipse shows red imports after pulling changes | Right-click project → Maven → Update Project (Alt+F5) |
+| `401` even with a token | Token expired (30 min): get a new one. Or it came from another issuer: use `localhost:8180`, not `127.0.0.1` |
+| `401` and log says it can't reach the issuer | Keycloak isn't running: start the compose stack |
+| Login works but `/api/v1/me` gives `403 missing-tenant` | The token has no `tenant_id`: recreate Keycloak so the realm file is re-imported |

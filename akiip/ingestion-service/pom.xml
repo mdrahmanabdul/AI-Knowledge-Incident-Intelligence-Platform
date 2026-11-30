@@ -20,6 +20,9 @@
     <!-- Maps float[] to the pgvector `vector` column type -->
     <dependency><groupId>org.hibernate.orm</groupId><artifactId>hibernate-vector</artifactId><version>${hibernate.version}</version></dependency>
 
+    <!-- Day 4: shared security baseline (JWT resource server, CurrentUser, problem+json errors) -->
+    <dependency><groupId>com.akiip</groupId><artifactId>platform-commons</artifactId><version>${project.version}</version></dependency>
+
     <!-- Tests: real PostgreSQL + pgvector in Docker via Testcontainers -->
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-testcontainers</artifactId><scope>test</scope></dependency>

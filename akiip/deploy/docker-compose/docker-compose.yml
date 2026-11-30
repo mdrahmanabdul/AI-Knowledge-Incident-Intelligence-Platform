@@ -79,12 +79,17 @@ services:
   keycloak:                                # Login / identity provider (dev mode, built-in H2 storage)
     image: quay.io/keycloak/keycloak:26.7.3
     container_name: akiip-keycloak
-    command: start-dev
+    # Day 4: on a fresh container, import the "akiip" realm (clients, groups, test users)
+    # from ./keycloak/akiip-realm.json. To re-import after editing that file:
+    #   docker compose -f deploy/docker-compose/docker-compose.yml up -d --force-recreate keycloak
+    command: ["start-dev", "--import-realm"]
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin
     ports:
-      - "8180:8080"                        # Admin console -> http://localhost:8180
+      - "8180:8080"                        # Admin console -> http://localhost:8180  (realm: akiip)
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
 
 volumes:
   postgres-data:

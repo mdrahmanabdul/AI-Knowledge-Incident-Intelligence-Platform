@@ -2,5 +2,14 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
   <parent><groupId>com.akiip</groupId><artifactId>akiip</artifactId><version>0.1.0-SNAPSHOT</version><relativePath>../pom.xml</relativePath></parent>
-  <artifactId>platform-commons</artifactId><name>platform-commons</name><dependencies></dependencies><build><plugins></plugins></build>
+  <artifactId>platform-commons</artifactId>
+  <name>platform-commons</name>
+  <description>Shared code for all services: security (JWT resource server), current user + tenant, RFC 9457 error responses</description>
+
+  <dependencies>
+    <!-- Day 4: web (error handler, argument resolver) + Spring Security OAuth2 resource server (JWT validation).
+         Spring Boot 4 renamed the old spring-boot-starter-oauth2-resource-server to this name. -->
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-webmvc</artifactId></dependency>
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId></dependency>
+  </dependencies>
 </project>

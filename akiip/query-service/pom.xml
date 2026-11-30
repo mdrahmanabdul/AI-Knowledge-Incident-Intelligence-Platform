@@ -12,7 +12,12 @@
     <!-- Day 2: Spring AI + local Ollama (version from the Spring AI BOM in the root pom) -->
     <dependency><groupId>org.springframework.ai</groupId><artifactId>spring-ai-starter-model-ollama</artifactId></dependency>
 
+    <!-- Day 4: shared security baseline (JWT resource server, CurrentUser, problem+json errors) -->
+    <dependency><groupId>com.akiip</groupId><artifactId>platform-commons</artifactId><version>${project.version}</version></dependency>
+
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
+    <!-- Day 4: fake JWTs in tests (SecurityMockMvcRequestPostProcessors.jwt()) -->
+    <dependency><groupId>org.springframework.security</groupId><artifactId>spring-security-test</artifactId><scope>test</scope></dependency>
   </dependencies>
 
   <build><plugins><plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId></plugin></plugins></build>
