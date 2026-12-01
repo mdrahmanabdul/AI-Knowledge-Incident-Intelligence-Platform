@@ -28,6 +28,24 @@ class SchemaMigrationTest {
     }
 
     @Test
+    void flywayAppliedV2UploadMigration() {
+        Integer applied = jdbc.queryForObject(
+                "SELECT count(*) FROM flyway_schema_history WHERE version = '2' AND success",
+                Integer.class);
+
+        assertThat(applied).isEqualTo(1);
+    }
+
+    @Test
+    void devTenantIsSeeded() {
+        Integer tenants = jdbc.queryForObject(
+                "SELECT count(*) FROM tenant WHERE id = '00000000-0000-0000-0000-000000000001'",
+                Integer.class);
+
+        assertThat(tenants).isEqualTo(1);
+    }
+
+    @Test
     void allNineTablesExist() {
         List<String> tables = jdbc.queryForList("""
                 SELECT table_name FROM information_schema.tables

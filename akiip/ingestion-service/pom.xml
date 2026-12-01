@@ -23,10 +23,20 @@
     <!-- Day 4: shared security baseline (JWT resource server, CurrentUser, problem+json errors) -->
     <dependency><groupId>com.akiip</groupId><artifactId>platform-commons</artifactId><version>${project.version}</version></dependency>
 
-    <!-- Tests: real PostgreSQL + pgvector in Docker via Testcontainers -->
+    <!-- Day 5: S3 client for raw document storage (version from the AWS BOM in the root pom).
+         Netty is only needed by the async client, so we leave it out. -->
+    <dependency>
+      <groupId>software.amazon.awssdk</groupId><artifactId>s3</artifactId>
+      <exclusions><exclusion><groupId>software.amazon.awssdk</groupId><artifactId>netty-nio-client</artifactId></exclusion></exclusions>
+    </dependency>
+
+    <!-- Tests: real PostgreSQL + pgvector (and RustFS) in Docker via Testcontainers -->
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-testcontainers</artifactId><scope>test</scope></dependency>
     <dependency><groupId>org.testcontainers</groupId><artifactId>testcontainers-postgresql</artifactId><scope>test</scope></dependency>
+    <!-- Day 5: GenericContainer for RustFS in tests, and jwt() fake tokens for MockMvc -->
+    <dependency><groupId>org.testcontainers</groupId><artifactId>testcontainers</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>org.springframework.security</groupId><artifactId>spring-security-test</artifactId><scope>test</scope></dependency>
   </dependencies>
 
   <build><plugins><plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId></plugin></plugins></build>

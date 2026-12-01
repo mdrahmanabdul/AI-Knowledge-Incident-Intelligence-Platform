@@ -60,6 +60,10 @@ public class IngestionJobEntity {
     @Column(name = "finished_at")
     private Instant finishedAt;
 
+    /** Day 5 (V2 migration): the document version an UPLOAD job processes. Null for sync jobs. */
+    @Column(name = "document_version_id")
+    private UUID documentVersionId;
+
     protected IngestionJobEntity() {
     }
 
@@ -70,6 +74,13 @@ public class IngestionJobEntity {
         this.type = type;
         this.status = JobStatus.QUEUED;
         this.createdAt = Instant.now();
+    }
+
+    /** An upload job is about exactly one new document version. */
+    public void attachVersion(UUID documentVersionId) {
+        this.documentVersionId = documentVersionId;
+        this.docsSeen = 1;
+        this.docsChanged = 1;
     }
 
     public void start() {
@@ -105,4 +116,5 @@ public class IngestionJobEntity {
     public Instant getCreatedAt() { return createdAt; }
     public Instant getStartedAt() { return startedAt; }
     public Instant getFinishedAt() { return finishedAt; }
+    public UUID getDocumentVersionId() { return documentVersionId; }
 }

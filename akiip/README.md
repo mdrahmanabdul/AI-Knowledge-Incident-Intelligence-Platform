@@ -50,7 +50,7 @@ all 9 tables exist, entities save and read back, and pgvector returns the neares
 
 ```powershell
 mvn -pl ingestion-service spring-boot:run
-# log should show: Successfully applied 1 migration to schema "public"
+# log should show: Successfully applied N migrations to schema "public" (V1, then V2 + dev seed on Day 5)
 docker exec -it akiip-postgres psql -U akiip -d akiip -c "\dt"
 ```
 
@@ -100,7 +100,53 @@ Security tests (no Keycloak needed, they use fake tokens):
 mvn -pl query-service -am test
 ```
 
-### 4. Ask the LLM through Spring AI (Day 2)
+### 4. Upload a document (Day 5)
+
+`POST /api/v1/documents` (ingestion-service, port 8082) accepts a file, stores the raw bytes in
+object storage (RustFS, bucket `akiip-raw`, created on first upload) and records it in Postgres.
+It answers immediately; parsing, chunking and embedding happen later in the background.
+
+```powershell
+mvn -pl ingestion-service spring-boot:run      # second terminal; needs the compose stack + $token from step 3
+
+Set-Content runbook.md "# UPI timeout runbook`nIf the switch times out, restart the adapter."
+curl.exe -i -H "Authorization: Bearer $token" -F "file=@runbook.md" -F "docType=RUNBOOK" http://localhost:8082/api/v1/documents
+```
+
+| Upload | Response |
+|---|---|
+| New file | `202 Accepted`, `Location: /api/v1/ingestion-jobs/{id}`, `versionNo: 1` |
+| Exactly the same bytes again (any file name) | `200 OK`, `duplicate: true`, the existing ids; nothing new stored or queued |
+| Same file name, changed content | `202 Accepted`, `versionNo: 2` |
+| Empty file / unsupported type (e.g. `.exe`) / over 50 MB | `400` / `415` / `413` problem+json |
+
+Supported types: `.pdf .docx .md .markdown .txt .log .html .htm .json .yaml .yml`.
+Optional form fields: `docType` (`RUNBOOK`, `POSTMORTEM`, `API_SPEC`, ... default `OTHER`) and `title`.
+
+Poll the job (same tenant only; other tenants get `404`):
+
+```powershell
+Invoke-RestMethod http://localhost:8082/api/v1/ingestion-jobs/<ingestionJobId> -Headers @{ Authorization = "Bearer $token" }
+```
+
+It stays `QUEUED` until the outbox relay and parser exist (Day 6+). In one database transaction the
+upload writes `document`, `document_version` (with the SHA-256 `content_hash`), `ingestion_job` and an
+`outbox` row (`document.raw.v1`). See them with:
+
+```powershell
+docker exec -it akiip-postgres psql -U akiip -d akiip -c "select id, event_type, published_at from outbox order by id desc limit 5;"
+```
+
+The raw file is visible in the RustFS console at http://localhost:9011 (akiip-dev / akiip-dev-secret-change-me)
+under `akiip-raw/tenants/<tenantId>/raw/<sha256>`.
+
+Upload tests (start a real Postgres and RustFS in Docker):
+
+```powershell
+mvn -pl ingestion-service -am test
+```
+
+### 5. Ask the LLM through Spring AI (Day 2)
 
 ```powershell
 mvn -pl query-service spring-boot:run
@@ -127,3 +173,6 @@ curl.exe -H "Authorization: Bearer $token" "http://localhost:8081/api/v1/dev/ask
 | `401` even with a token | Token expired (30 min): get a new one. Or it came from another issuer: use `localhost:8180`, not `127.0.0.1` |
 | `401` and log says it can't reach the issuer | Keycloak isn't running: start the compose stack |
 | Login works but `/api/v1/me` gives `403 missing-tenant` | The token has no `tenant_id`: recreate Keycloak so the realm file is re-imported |
+| `503 storage-unavailable` on upload | RustFS isn't running or the keys don't match: `docker compose -f deploy/docker-compose/docker-compose.yml up -d object-store` |
+| `403 unknown-tenant` on upload | Your token's `tenant_id` has no row in `tenant`. The dev tenant is seeded by `db/dev/R__dev_seed.sql` when ingestion-service starts |
+| `curl: (26) Failed to open/read local data` | The `-F "file=@..."` path is wrong; use a full path like `@C:\docs\runbook.md` |

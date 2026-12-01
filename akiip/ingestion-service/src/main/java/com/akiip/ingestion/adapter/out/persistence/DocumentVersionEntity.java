@@ -80,6 +80,9 @@ public class DocumentVersionEntity {
 
     public void markFailed() { this.status = VersionStatus.FAILED; }
 
+    /** Who uploaded this version (the Keycloak username). */
+    public void setAuthor(String author) { this.author = author; }
+
     public UUID getId() { return id; }
     public UUID getDocumentId() { return documentId; }
     public int getVersionNo() { return versionNo; }
