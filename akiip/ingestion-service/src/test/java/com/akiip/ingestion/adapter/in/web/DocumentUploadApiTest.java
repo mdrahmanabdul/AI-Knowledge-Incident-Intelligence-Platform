@@ -20,6 +20,7 @@ import software.amazon.awssdk.services.s3.S3Client;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -43,7 +44,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Real PostgreSQL and real RustFS run in Docker. No test transaction/rollback here (the upload
  * commits on its own), so every test uses unique file names and contents.
  */
-@SpringBootTest
+@SpringBootTest(properties = {
+        // no Kafka in this test: don't publish the outbox, don't start the workers, don't create topics
+        "akiip.outbox.relay.enabled=false",
+        "akiip.parser.enabled=false",
+        "akiip.chunker.enabled=false",
+        "akiip.embedder.enabled=false",
+        "akiip.purger.enabled=false",
+        "spring.kafka.admin.auto-create=false"
+})
 @Import({PostgresTestContainerConfig.class, ObjectStoreTestContainerConfig.class})
 class DocumentUploadApiTest {
 
@@ -120,15 +129,8 @@ class DocumentUploadApiTest {
         assertThat((String) JsonPath.read(payload, "$.rawObjectUri")).startsWith("s3://akiip-raw-test/tenants/");
 
         // the raw bytes really are in object storage
-        byte[] stored = s3.getObjectAsBytes(r -> {
-			try {
-				r.bucket("akiip-raw-test")
-				        .key("tenants/" + DEV_TENANT + "/raw/" + sha256(bytes));
-			} catch (Exception e) {
-				// TODO Auto-generated catch block
-				e.printStackTrace();
-			}
-		}).asByteArray();
+        String key = "tenants/" + DEV_TENANT + "/raw/" + sha256(bytes);
+        byte[] stored = s3.getObjectAsBytes(r -> r.bucket("akiip-raw-test").key(key)).asByteArray();
         assertThat(stored).isEqualTo(bytes);
     }
 
@@ -152,6 +154,25 @@ class DocumentUploadApiTest {
         assertThat(count("SELECT count(*) FROM document_version WHERE document_id = ?::uuid", documentId)).isEqualTo(1);
         assertThat(count("SELECT count(*) FROM outbox WHERE aggregate_id = ?::uuid", documentId)).isEqualTo(1);
         assertThat(count("SELECT count(*) FROM document WHERE external_id = ?", "copy-of-" + name)).isZero();
+    }
+
+    @Test
+    void sameBytesAfterAFailedVersion_isProcessedAgain() throws Exception {
+        String name = "retry-" + UUID.randomUUID() + ".md";
+        byte[] bytes = ("# Retry me " + UUID.randomUUID()).getBytes(StandardCharsets.UTF_8);
+
+        String first = mvc.perform(multipart("/api/v1/documents").file(file(name, bytes)).with(user("alice", DEV_TENANT)))
+                .andExpect(status().isAccepted())
+                .andReturn().getResponse().getContentAsString();
+        jdbc.update("UPDATE document_version SET status = 'FAILED' WHERE id = ?::uuid",
+                (String) JsonPath.read(first, "$.documentVersionId"));
+
+        // the same bytes again are a retry, not a duplicate: a new version goes through the pipeline
+        mvc.perform(multipart("/api/v1/documents").file(file(name, bytes)).with(user("alice", DEV_TENANT)))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.duplicate").value(false))
+                .andExpect(jsonPath("$.versionNo").value(2))
+                .andExpect(jsonPath("$.documentId").value((String) JsonPath.read(first, "$.documentId")));
     }
 
     @Test
@@ -253,7 +274,11 @@ class DocumentUploadApiTest {
         return n == null ? 0 : n;
     }
 
-    private static String sha256(byte[] bytes) throws Exception {
-        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+    private static String sha256(byte[] bytes) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 }

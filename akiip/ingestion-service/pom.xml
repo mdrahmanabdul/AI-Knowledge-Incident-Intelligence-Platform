@@ -30,6 +30,20 @@
       <exclusions><exclusion><groupId>software.amazon.awssdk</groupId><artifactId>netty-nio-client</artifactId></exclusion></exclusions>
     </dependency>
 
+    <!-- Day 6: Kafka (Redpanda) for the outbox relay and the parse worker -->
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-kafka</artifactId></dependency>
+
+    <!-- Day 6: document parsers (versions in the root pom) -->
+    <dependency><groupId>org.apache.pdfbox</groupId><artifactId>pdfbox</artifactId><version>${pdfbox.version}</version></dependency>
+    <dependency><groupId>org.apache.poi</groupId><artifactId>poi-ooxml</artifactId><version>${poi.version}</version></dependency>
+    <dependency><groupId>com.vladsch.flexmark</groupId><artifactId>flexmark</artifactId><version>${flexmark.version}</version></dependency>
+    <dependency><groupId>org.jsoup</groupId><artifactId>jsoup</artifactId><version>${jsoup.version}</version></dependency>
+    <!-- Day 7: read OpenAPI YAML specs (version managed by Spring Boot) -->
+    <dependency><groupId>org.yaml</groupId><artifactId>snakeyaml</artifactId></dependency>
+
+    <!-- Day 8: embeddings through Spring AI + local Ollama (version from the Spring AI BOM in the root pom) -->
+    <dependency><groupId>org.springframework.ai</groupId><artifactId>spring-ai-starter-model-ollama</artifactId></dependency>
+
     <!-- Tests: real PostgreSQL + pgvector (and RustFS) in Docker via Testcontainers -->
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-testcontainers</artifactId><scope>test</scope></dependency>
@@ -37,6 +51,9 @@
     <!-- Day 5: GenericContainer for RustFS in tests, and jwt() fake tokens for MockMvc -->
     <dependency><groupId>org.testcontainers</groupId><artifactId>testcontainers</artifactId><scope>test</scope></dependency>
     <dependency><groupId>org.springframework.security</groupId><artifactId>spring-security-test</artifactId><scope>test</scope></dependency>
+    <!-- Day 6: Redpanda in Docker for pipeline tests; Awaitility to wait for async processing -->
+    <dependency><groupId>org.testcontainers</groupId><artifactId>testcontainers-redpanda</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>org.awaitility</groupId><artifactId>awaitility</artifactId><scope>test</scope></dependency>
   </dependencies>
 
   <build><plugins><plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId></plugin></plugins></build>

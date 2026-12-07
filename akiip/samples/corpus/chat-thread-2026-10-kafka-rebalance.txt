@@ -1,0 +1,10 @@
+#payments-incidents, 12 October 2026
+
+[14:02] priya: ledger-writer lag is climbing again, 30k and rising
+[14:03] arjun: rebalance storm? I see "Revoking previously assigned partitions" every minute
+[14:05] priya: yes. and CommitFailedException in the logs
+[14:06] arjun: batches are taking longer than max.poll.interval.ms. the new fraud enrichment call adds 400ms per message
+[14:08] priya: reducing max.poll.records from 500 to 100 as a quick fix
+[14:15] arjun: lag going down, 12k now
+[14:31] priya: lag at zero. KafkaConsumerLagHigh resolved
+[14:33] arjun: follow-up: move the fraud enrichment out of the ledger consumer, it should not block ledger writes. I'll open a ticket

@@ -20,7 +20,8 @@ import java.util.UUID;
 @Table(name = "chunk_embedding")
 public class ChunkEmbeddingEntity {
 
-    public static final int DIMENSIONS = 1024;
+    /** nomic-embed-text (Day 8, V3 migration). Must match the vector(...) size of the column. */
+    public static final int DIMENSIONS = 768;
 
     @Id
     @Column(name = "chunk_id")
@@ -62,6 +63,21 @@ public class ChunkEmbeddingEntity {
             sb.append(vector[i]);
         }
         return sb.append(']').toString();
+    }
+
+    /** Reverse of {@link #toVectorLiteral(float[])}: "[0.1,0.2]" (how Postgres returns a vector as text). */
+    public static float[] fromVectorLiteral(String literal) {
+        String body = literal.strip();
+        body = body.substring(1, body.length() - 1);   // drop [ ]
+        if (body.isBlank()) {
+            return new float[0];
+        }
+        String[] parts = body.split(",");
+        float[] vector = new float[parts.length];
+        for (int i = 0; i < parts.length; i++) {
+            vector[i] = Float.parseFloat(parts[i].strip());
+        }
+        return vector;
     }
 
     public UUID getChunkId() { return chunkId; }

@@ -1,0 +1,28 @@
+groups:
+  - name: payments
+    rules:
+      - alert: UpiSwitchTimeoutHigh
+        expr: sum(rate(switch_requests_timeout_total[5m])) / sum(rate(switch_requests_total[5m])) > 0.02
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: More than 2% of UPI switch requests time out
+          runbook: runbook-upi-switch-timeout
+      - alert: KafkaConsumerLagHigh
+        expr: sum(kafka_consumergroup_lag{group="ledger-writer"}) > 50000
+        for: 10m
+        labels:
+          severity: page
+        annotations:
+          runbook: runbook-kafka-consumer-lag
+      - alert: SettlementBatchFailed
+        expr: settlement_batch_status{status="FAILED"} == 1
+        labels:
+          severity: page
+        annotations:
+          runbook: runbook-settlement-batch-failure
+      - alert: RefundAmountAnomaly
+        expr: sum(increase(refund_amount_total[1h])) > 3 * avg_over_time(sum(increase(refund_amount_total[1h]))[4w:1h])
+        labels:
+          severity: ticket

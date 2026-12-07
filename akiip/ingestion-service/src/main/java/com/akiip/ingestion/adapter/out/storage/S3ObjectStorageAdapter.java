@@ -51,6 +51,25 @@ public class S3ObjectStorageAdapter implements ObjectStoragePort {
     }
 
     @Override
+    public InputStream open(String key) {
+        try {
+            // A live HTTP stream from S3; closing it releases the connection.
+            return s3.getObject(request -> request.bucket(properties.bucket()).key(key));
+        } catch (SdkException e) {
+            throw new ObjectStorageException("Object storage read failed for key " + key, e);
+        }
+    }
+
+    @Override
+    public void delete(String key) {
+        try {
+            s3.deleteObject(request -> request.bucket(properties.bucket()).key(key));   // S3 delete is idempotent
+        } catch (SdkException e) {
+            throw new ObjectStorageException("Object storage delete failed for key " + key, e);
+        }
+    }
+
+    @Override
     public String uriFor(String key) {
         return "s3://" + properties.bucket() + "/" + key;
     }

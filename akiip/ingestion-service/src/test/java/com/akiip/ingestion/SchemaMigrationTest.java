@@ -11,7 +11,15 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Day 3 "done when" #1: Flyway runs on startup and creates the whole schema. */
-@SpringBootTest
+@SpringBootTest(properties = {
+        // no Kafka in this test: don't publish the outbox, don't start the workers, don't create topics
+        "akiip.outbox.relay.enabled=false",
+        "akiip.parser.enabled=false",
+        "akiip.chunker.enabled=false",
+        "akiip.embedder.enabled=false",
+        "akiip.purger.enabled=false",
+        "spring.kafka.admin.auto-create=false"
+})
 @Import(PostgresTestContainerConfig.class)
 class SchemaMigrationTest {
 
@@ -34,6 +42,22 @@ class SchemaMigrationTest {
                 Integer.class);
 
         assertThat(applied).isEqualTo(1);
+    }
+
+    @Test
+    void flywayAppliedV3EmbeddingMigration_vectorsAre768Dimensions() {
+        Integer applied = jdbc.queryForObject(
+                "SELECT count(*) FROM flyway_schema_history WHERE version = '3' AND success", Integer.class);
+        String columnType = jdbc.queryForObject("""
+                SELECT format_type(a.atttypid, a.atttypmod) FROM pg_attribute a
+                WHERE a.attrelid = 'chunk_embedding'::regclass AND a.attname = 'embedding'
+                """, String.class);
+        List<String> tables = jdbc.queryForList(
+                "SELECT table_name FROM information_schema.tables WHERE table_name = 'embedding_cache'", String.class);
+
+        assertThat(applied).isEqualTo(1);
+        assertThat(columnType).isEqualTo("vector(768)");
+        assertThat(tables).containsExactly("embedding_cache");
     }
 
     @Test

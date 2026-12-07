@@ -1,0 +1,12 @@
+<html><head><title>Observability Guide</title></head><body>
+<h1>Observability Guide</h1>
+<h2>Dashboards</h2>
+<p>The <b>UPI Switch</b> dashboard shows acquirer and issuer latency per bank, timeout rate and pool usage.</p>
+<p>The <b>Ledger</b> dashboard shows write latency, consumer lag of ledger-writer and dead tuples on ledger_entries.</p>
+<h2>Logs</h2>
+<p>All services log JSON with fields traceId, tenant, errorCode. Search by traceId to follow one payment across services.</p>
+<h2>Traces</h2>
+<p>OpenTelemetry traces are sampled at 10%, and at 100% for requests that return HTTP 5xx.</p>
+<h2>Alert naming</h2>
+<p>Alerts are named &lt;Component&gt;&lt;Symptom&gt;&lt;Level&gt;, for example UpiSwitchTimeoutHigh or RedisMemoryHigh. Every alert links to a runbook.</p>
+</body></html>

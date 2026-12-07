@@ -96,6 +96,13 @@ public class IngestionJobEntity {
         this.finishedAt = Instant.now();
     }
 
+    /** The document was deleted while this job was QUEUED or RUNNING. */
+    public void cancel(String reasonJson) {
+        this.errorSample = reasonJson;
+        this.status = JobStatus.CANCELLED;
+        this.finishedAt = Instant.now();
+    }
+
     public void fail(String errorJson) {
         this.errorCount++;
         this.errorSample = errorJson;

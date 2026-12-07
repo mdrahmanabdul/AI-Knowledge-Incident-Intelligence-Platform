@@ -1,0 +1,69 @@
+openapi: 3.0.3
+info:
+  title: PayGrid Payments API
+  version: "2.3"
+  description: Create, read and cancel payments. All write calls require an Idempotency-Key header.
+paths:
+  /v2/payments:
+    post:
+      operationId: createPayment
+      tags: [payments]
+      summary: Create a payment
+      description: Starts a payment. Returns 202 while the bank confirms; poll the payment or wait for the webhook.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+          description: Unique per payment attempt. Reusing it with a different body returns 409 (PAY-4091).
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amount: {type: integer}
+                currency: {type: string}
+                payerVpa: {type: string}
+                merchantId: {type: string}
+      responses:
+        '202':
+          description: Payment accepted, pending bank confirmation
+        '409':
+          description: Idempotency key reused with a different request (error code PAY-4091)
+        '422':
+          description: Validation failed (error code PAY-4221)
+  /v2/payments/{paymentId}:
+    parameters:
+      - name: paymentId
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getPayment
+      tags: [payments]
+      summary: Get a payment
+      responses:
+        '200':
+          description: The payment with its current status
+        '404':
+          description: Unknown payment id (error code PAY-4041)
+  /v2/payments/{paymentId}/cancel:
+    post:
+      operationId: cancelPayment
+      tags: [payments]
+      summary: Cancel a pending payment
+      description: Only payments in PENDING status can be cancelled.
+      parameters:
+        - name: paymentId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Payment cancelled
+        '409':
+          description: Payment is no longer pending (error code PAY-4092)

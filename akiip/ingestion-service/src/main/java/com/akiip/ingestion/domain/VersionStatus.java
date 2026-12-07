@@ -6,5 +6,7 @@ public enum VersionStatus {
     PARSED,
     CHUNKED,
     INDEXED,
-    FAILED
+    FAILED,
+    /** The document was deleted (Day 9): workers skip it, the purge removes its chunks and files. */
+    DELETED
 }

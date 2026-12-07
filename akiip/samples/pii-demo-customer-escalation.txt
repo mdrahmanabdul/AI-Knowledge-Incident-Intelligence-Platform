@@ -1,0 +1,10 @@
+#payments-support, 3 December 2026 (ALL DATA BELOW IS FAKE TEST DATA)
+
+[10:02] meera: customer escalation, payment debited but merchant not credited
+[10:03] meera: customer VPA rahul.k@okaxis, phone +91 98765 43210, email rahul.k@example.com
+[10:04] meera: card used for the retry: 4111 1111 1111 1111, PAN on the KYC record ABCPE1234F
+[10:05] meera: KYC shows Aadhaar 2345 6789 0124
+[10:07] arjun: checking. switch logs show response code U30 and ERR-1042 for that collect request
+[10:09] arjun: for anyone reproducing: curl -H "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NSJ9.c2lnbmF0dXJlX3Zh" ...
+[10:10] arjun: and the sandbox api_key=sk_test_51HxYzABCDEFghijk (rotate it after this)
+[10:15] meera: reversal triggered, customer informed on 9123456789

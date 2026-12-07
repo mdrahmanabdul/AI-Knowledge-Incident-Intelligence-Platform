@@ -31,7 +31,15 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * {@code @Transactional} on a test = everything is rolled back afterwards, so tests don't affect each other.
  */
-@SpringBootTest
+@SpringBootTest(properties = {
+        // no Kafka in this test: don't publish the outbox, don't start the workers, don't create topics
+        "akiip.outbox.relay.enabled=false",
+        "akiip.parser.enabled=false",
+        "akiip.chunker.enabled=false",
+        "akiip.embedder.enabled=false",
+        "akiip.purger.enabled=false",
+        "spring.kafka.admin.auto-create=false"
+})
 @Import(PostgresTestContainerConfig.class)
 @Transactional
 class DocumentPersistenceTest {
@@ -140,7 +148,8 @@ class DocumentPersistenceTest {
         float[] question = unitVector(1);
         question[0] = 0.1f;
 
-        List<UUID> nearest = embeddings.findNearestChunkIds(ChunkEmbeddingEntity.toVectorLiteral(question), 2);
+        List<UUID> nearest = embeddings.findNearestChunkIds(
+                tenant.getId(), ChunkEmbeddingEntity.toVectorLiteral(question), 2);
 
         assertThat(nearest).first().isEqualTo(chunkIds.get(1));
     }

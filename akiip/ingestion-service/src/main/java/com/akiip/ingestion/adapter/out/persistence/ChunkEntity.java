@@ -6,8 +6,12 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
+import jakarta.persistence.PostLoad;
+import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import org.hibernate.annotations.ColumnTransformer;
+import org.springframework.data.domain.Persistable;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -16,7 +20,7 @@ import java.util.UUID;
 /** A retrievable piece of a document version: what we search, rerank and cite. */
 @Entity
 @Table(name = "chunk")
-public class ChunkEntity {
+public class ChunkEntity implements Persistable<UUID> {
 
     @Id
     private UUID id;
@@ -68,6 +72,13 @@ public class ChunkEntity {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    /**
+     * Our ids are computed, never null, so Spring Data can't tell a new chunk from an existing one
+     * and would SELECT before every INSERT. isNew() tells it: freshly constructed = INSERT directly.
+     */
+    @Transient
+    private boolean newEntity = true;
+
     protected ChunkEntity() {
     }
 
@@ -104,6 +115,14 @@ public class ChunkEntity {
     public void setContextPrefix(String contextPrefix) { this.contextPrefix = contextPrefix; }
     public void markSuperseded() { this.latest = false; }
 
+    @Override
+    public boolean isNew() { return newEntity; }
+
+    @PostLoad
+    @PostPersist
+    void markNotNew() { this.newEntity = false; }
+
+    @Override
     public UUID getId() { return id; }
     public UUID getTenantId() { return tenantId; }
     public UUID getDocumentId() { return documentId; }

@@ -31,4 +31,7 @@ public interface DocumentRepository extends JpaRepository<DocumentEntity, UUID> 
                                            @Param("externalId") String externalId);
 
     List<DocumentEntity> findByTenantIdAndDocType(UUID tenantId, DocType docType);
+
+    /** Tenant-scoped: another tenant's document simply "does not exist". */
+    Optional<DocumentEntity> findByIdAndTenantId(UUID id, UUID tenantId);
 }

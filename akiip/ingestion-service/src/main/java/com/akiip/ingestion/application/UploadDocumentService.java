@@ -11,6 +11,7 @@ import com.akiip.ingestion.adapter.out.persistence.OutboxEventRepository;
 import com.akiip.ingestion.adapter.out.persistence.SourceConnectorRepository;
 import com.akiip.ingestion.adapter.out.persistence.TenantRepository;
 import com.akiip.ingestion.application.UploadRejectedException.Reason;
+import com.akiip.ingestion.application.events.EventTypes;
 import com.akiip.ingestion.application.port.in.UploadDocumentCommand;
 import com.akiip.ingestion.application.port.in.UploadDocumentUseCase;
 import com.akiip.ingestion.application.port.in.UploadResult;
@@ -19,6 +20,7 @@ import com.akiip.ingestion.domain.Classification;
 import com.akiip.ingestion.domain.DocType;
 import com.akiip.ingestion.domain.DocumentStatus;
 import com.akiip.ingestion.domain.JobType;
+import com.akiip.ingestion.domain.VersionStatus;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -52,8 +54,8 @@ public class UploadDocumentService implements UploadDocumentUseCase {
 
     static final String UPLOAD_SOURCE_NAME = "Manual uploads";
     static final String AGGREGATE_TYPE = "DOCUMENT";
-    /** Kafka topic name the Day 6 relay will publish to. "v1" = payload schema version. */
-    static final String EVENT_TYPE = "document.raw.v1";
+    /** Also the Kafka topic the outbox relay publishes it to. */
+    static final String EVENT_TYPE = EventTypes.DOCUMENT_RAW;
 
     private static final Logger log = LoggerFactory.getLogger(UploadDocumentService.class);
 
@@ -141,6 +143,9 @@ public class UploadDocumentService implements UploadDocumentUseCase {
                     request.title(), request.docType(), request.mimeType(), Classification.INTERNAL));
             versionNo = 1;
         } else {
+            if (document.getStatus() == DocumentStatus.DELETED) {
+                document.restore();   // re-uploading a deleted file brings the document back as a new version
+            }
             versionNo = versions.findFirstByDocumentIdOrderByVersionNoDesc(document.getId())
                     .map(latest -> latest.getVersionNo() + 1)
                     .orElse(1);
@@ -163,9 +168,9 @@ public class UploadDocumentService implements UploadDocumentUseCase {
                 request.contentHash(), false);
     }
 
-    /** Is this exact content already the current version of an active document in the tenant? */
+    /** Is this exact content already the current, not-failed version of an active document in the tenant? */
     private Optional<UploadResult> findDuplicate(UUID tenantId, String contentHash) {
-        return versions.findCurrentVersionsWithHash(tenantId, contentHash, DocumentStatus.ACTIVE)
+        return versions.findCurrentVersionsWithHash(tenantId, contentHash, DocumentStatus.ACTIVE, VersionStatus.FAILED)
                 .stream()
                 .findFirst()
                 .map(existing -> new UploadResult(
@@ -188,7 +193,7 @@ public class UploadDocumentService implements UploadDocumentUseCase {
     }
 
     /**
-     * The message other services receive (via Kafka, Day 6). It carries everything the parser
+     * The message the parse worker receives (via the outbox relay and Kafka). It carries everything the parser
      * needs, so it never has to call back into this service.
      */
     private String eventPayload(NewVersion request, DocumentEntity document,

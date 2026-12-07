@@ -1,0 +1,59 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "PayGrid Refunds API",
+    "version": "1.1",
+    "description": "Full and partial refunds of captured payments."
+  },
+  "paths": {
+    "/v1/refunds": {
+      "post": {
+        "operationId": "createRefund",
+        "tags": ["refunds"],
+        "summary": "Refund a payment",
+        "description": "Refunds up to the captured amount. Requires an Idempotency-Key header; a reused key with a different amount returns 409 with error code REF-4091.",
+        "parameters": [
+          {"name": "Idempotency-Key", "in": "header", "required": true, "schema": {"type": "string"}}
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {"$ref": "#/components/schemas/RefundRequest"}
+            }
+          }
+        },
+        "responses": {
+          "202": {"description": "Refund accepted"},
+          "409": {"description": "Duplicate refund (error code REF-4091)"},
+          "422": {"description": "Refund amount exceeds captured amount (error code REF-4221)"}
+        }
+      }
+    },
+    "/v1/refunds/{refundId}": {
+      "get": {
+        "operationId": "getRefund",
+        "tags": ["refunds"],
+        "summary": "Get a refund",
+        "parameters": [
+          {"name": "refundId", "in": "path", "required": true, "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {"description": "The refund"},
+          "404": {"description": "Unknown refund id"}
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "RefundRequest": {
+        "type": "object",
+        "properties": {
+          "paymentId": {"type": "string"},
+          "amount": {"type": "integer"},
+          "reason": {"type": "string"}
+        }
+      }
+    }
+  }
+}

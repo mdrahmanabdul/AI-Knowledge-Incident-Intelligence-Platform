@@ -72,6 +72,11 @@ public class DocumentVersionEntity {
         this.status = VersionStatus.PARSED;
     }
 
+    public void markChunked(int chunkCount) {
+        this.chunkCount = chunkCount;
+        this.status = VersionStatus.CHUNKED;
+    }
+
     public void markIndexed(String embeddingModel, int chunkCount) {
         this.embeddingModel = embeddingModel;
         this.chunkCount = chunkCount;
@@ -79,6 +84,8 @@ public class DocumentVersionEntity {
     }
 
     public void markFailed() { this.status = VersionStatus.FAILED; }
+
+    public void markDeleted() { this.status = VersionStatus.DELETED; }
 
     /** Who uploaded this version (the Keycloak username). */
     public void setAuthor(String author) { this.author = author; }

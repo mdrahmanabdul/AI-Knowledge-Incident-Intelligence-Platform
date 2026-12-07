@@ -100,6 +100,13 @@ public class DocumentEntity {
         this.updatedAt = this.deletedAt;
     }
 
+    /** Uploading the same file name after a delete brings the document back (as a new version). */
+    public void restore() {
+        this.status = DocumentStatus.ACTIVE;
+        this.deletedAt = null;
+        this.updatedAt = Instant.now();
+    }
+
     public void setUri(String uri) { this.uri = uri; }
     public void setOwnerTeam(String ownerTeam) { this.ownerTeam = ownerTeam; }
     public void setLanguage(String language) { this.language = language; }

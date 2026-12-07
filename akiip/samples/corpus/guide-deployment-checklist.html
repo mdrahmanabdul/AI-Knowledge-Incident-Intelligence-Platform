@@ -1,0 +1,22 @@
+<html><head><title>Deployment Checklist</title></head><body>
+<h1>Deployment Checklist</h1>
+<p>Use this list for every production deployment of a payments service.</p>
+<h2>Before</h2>
+<ul>
+<li>The change has a rollback plan written in the ticket.</li>
+<li>Database migrations are backwards compatible: the old version must keep working with the new schema.</li>
+<li>Configuration keys were checked: unknown keys must fail startup (lesson from the March 2026 switch outage).</li>
+<li>No deployments during the settlement window, 22:30 to 01:30 IST.</li>
+</ul>
+<h2>During</h2>
+<ul>
+<li>Deploy to the canary (5% of traffic) first and watch error rate and latency for 15 minutes.</li>
+<li>Watch for alerts such as UpiSwitchTimeoutHigh and KafkaConsumerLagHigh.</li>
+</ul>
+<h2>After</h2>
+<ul>
+<li>Roll out to all pods in steps of 25%.</li>
+<li>Post the deployment summary in #deployments.</li>
+</ul>
+<table><tr><th>Window</th><th>Allowed</th></tr><tr><td>09:00-22:00 IST</td><td>yes</td></tr><tr><td>22:30-01:30 IST</td><td>no (settlement)</td></tr></table>
+</body></html>

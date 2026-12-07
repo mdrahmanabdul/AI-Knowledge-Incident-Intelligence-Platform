@@ -1,0 +1,18 @@
+INCIDENT REPORT INC-2026-1187 - Ledger write latency
+Date: 18 November 2026, 10:12-11:05 IST. Severity: SEV-3. Status: resolved.
+
+What happened:
+Ledger writes slowed from 15 ms to 900 ms (p99). KafkaConsumerLagHigh fired for consumer group ledger-writer at 10:20. Merchant balances were up to 25 minutes stale. No money was lost.
+
+Cause:
+Autovacuum could not keep up with the ledger_entries table after a bulk backfill of 40 million rows. Table bloat made index scans slow.
+
+Actions taken:
+10:35 Paused the backfill job.
+10:40 Ran a manual VACUUM (ANALYZE) on ledger_entries.
+11:05 Latency and lag back to normal.
+
+Follow-ups:
+- Backfills must run in batches of at most 1 million rows with a pause between batches.
+- Tune autovacuum for ledger_entries: autovacuum_vacuum_scale_factor = 0.02.
+- Add the PostgresDeadTuplesHigh alert.

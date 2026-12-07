@@ -5,5 +5,7 @@ public enum JobStatus {
     RUNNING,
     PARTIAL,
     SUCCEEDED,
-    FAILED
+    FAILED,
+    /** Stopped because its document was deleted while it was still running. */
+    CANCELLED
 }
