@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent><groupId>com.akiip</groupId><artifactId>akiip</artifactId><version>0.1.0-SNAPSHOT</version><relativePath>../../pom.xml</relativePath></parent>
+  <artifactId>retrieval-eval</artifactId>
+  <name>retrieval-eval</name>
+  <description>Day 18: golden-set evaluation of search and answers against a running AKIIP stack</description>
+  <dependencies>
+    <!-- JSON only: the runner talks to the services over plain HTTP (java.net.http), no Spring -->
+    <dependency><groupId>tools.jackson.core</groupId><artifactId>jackson-databind</artifactId></dependency>
+    <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>org.assertj</groupId><artifactId>assertj-core</artifactId><scope>test</scope></dependency>
+  </dependencies>
+  <build><plugins>
+    <!-- java -jar target/retrieval-eval-0.1.0-SNAPSHOT.jar (dependencies packed into the jar) -->
+    <plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId>
+      <configuration><mainClass>com.akiip.eval.EvaluationRunner</mainClass></configuration></plugin>
+  </plugins></build>
+</project>

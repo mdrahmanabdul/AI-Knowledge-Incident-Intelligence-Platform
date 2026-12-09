@@ -1,0 +1,20 @@
+{
+  "version": "4",
+  "status": "firing",
+  "receiver": "akiip",
+  "externalURL": "http://alertmanager.local:9093",
+  "alerts": [
+    {
+      "status": "firing",
+      "fingerprint": "demo-upi-switch-timeout",
+      "labels": { "alertname": "UpiSwitchTimeoutHigh", "severity": "page", "service": "upi-switch-adapter", "namespace": "payments" },
+      "annotations": {
+        "summary": "More than 2% of UPI switch requests time out",
+        "description": "Collect requests time out after 30 seconds. Gateway returns HTTP 504 and logs ERR-1042; issuer response code U30."
+      },
+      "startsAt": "2026-12-09T09:55:00Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "http://prometheus.local:9090/graph?g0.expr=switch_timeout_ratio"
+    }
+  ]
+}

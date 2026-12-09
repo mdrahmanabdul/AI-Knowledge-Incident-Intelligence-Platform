@@ -36,6 +36,8 @@ public class IngestionExceptionHandler {
                     "Unsupported file type", ex.getMessage(), request);
             case UNKNOWN_TENANT -> problem(HttpStatus.FORBIDDEN, "unknown-tenant", "Unknown tenant",
                     ex.getMessage(), request);
+            case INVALID_REQUEST -> problem(HttpStatus.BAD_REQUEST, "invalid-request", "Invalid request",
+                    ex.getMessage(), request);
         };
     }
 

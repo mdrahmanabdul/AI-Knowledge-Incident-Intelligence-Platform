@@ -44,6 +44,20 @@ public class AkiipSecurityConfiguration {
                                                  JwtAuthenticationConverter akiipJwtAuthenticationConverter,
                                                  ProblemJsonAuthenticationEntryPoint authenticationEntryPoint,
                                                  ProblemJsonAccessDeniedHandler accessDeniedHandler) throws Exception {
+        if (!properties.corsAllowedOrigins().isEmpty()) {
+            // Day 27: browsers may call this service from the web app's origin (pre-flight OPTIONS without a token)
+            org.springframework.web.cors.CorsConfiguration cors = new org.springframework.web.cors.CorsConfiguration();
+            cors.setAllowedOrigins(properties.corsAllowedOrigins());
+            cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+            cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "Idempotency-Key", "Last-Event-ID",
+                    "X-Request-Id"));
+            cors.setExposedHeaders(List.of("Location", "Retry-After", "RateLimit-Limit", "RateLimit-Remaining", "X-Request-Id"));
+            cors.setMaxAge(3600L);
+            org.springframework.web.cors.UrlBasedCorsConfigurationSource source =
+                    new org.springframework.web.cors.UrlBasedCorsConfigurationSource();
+            source.registerCorsConfiguration("/**", cors);
+            http.cors(c -> c.configurationSource(source));
+        }
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

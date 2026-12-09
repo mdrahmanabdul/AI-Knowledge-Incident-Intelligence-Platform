@@ -64,7 +64,7 @@ public class SearchService {
         long start = System.nanoTime();
         String rawQuery = validQuery(command.query());
         SearchMode mode = command.mode() == null ? SearchMode.HYBRID : command.mode();
-        SearchFilter filter = new SearchFilter(user.tenantId(), validDocTypes(command.docTypes()));
+        SearchFilter filter = new SearchFilter(user.tenantId(), validDocTypes(command.docTypes()), user.groups());
         boolean rerankRequested = command.rerank() == null ? reranker.enabled() : command.rerank();
         int resultCount = resultCount(command.limit(), rerankRequested);
 

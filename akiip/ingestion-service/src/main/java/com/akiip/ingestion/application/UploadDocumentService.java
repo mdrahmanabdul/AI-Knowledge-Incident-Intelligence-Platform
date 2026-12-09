@@ -117,7 +117,8 @@ public class UploadDocumentService implements UploadDocumentUseCase {
         NewVersion request = new NewVersion(tenantId, command.uploadedBy(), filename,
                 titleOrDefault(command.title(), filename),
                 command.docType() == null ? DocType.OTHER : command.docType(),
-                fileType.mimeType(), command.sizeBytes(), contentHash, objectKey);
+                fileType.mimeType(), command.sizeBytes(), contentHash, objectKey,
+                command.allowedGroups() == null ? null : DocumentAcl.validated(command.allowedGroups()));
         UploadResult result = transaction.execute(status -> recordNewVersion(request));
         log.info("Accepted '{}' as document {} v{} (job {})",
                 filename, result.documentId(), result.versionNo(), result.ingestionJobId());
@@ -141,10 +142,16 @@ public class UploadDocumentService implements UploadDocumentUseCase {
         if (document == null) {
             document = documents.save(new DocumentEntity(tenantId, sourceId, request.filename(),
                     request.title(), request.docType(), request.mimeType(), Classification.INTERNAL));
+            if (request.allowedGroups() != null) {
+                document.setAllowedGroups(request.allowedGroups());
+            }
             versionNo = 1;
         } else {
             if (document.getStatus() == DocumentStatus.DELETED) {
                 document.restore();   // re-uploading a deleted file brings the document back as a new version
+            }
+            if (request.allowedGroups() != null) {
+                document.setAllowedGroups(request.allowedGroups());   // Day 17: a new version can change who may read it
             }
             versionNo = versions.findFirstByDocumentIdOrderByVersionNoDesc(document.getId())
                     .map(latest -> latest.getVersionNo() + 1)
@@ -225,6 +232,7 @@ public class UploadDocumentService implements UploadDocumentUseCase {
 
     /** The validated inputs of step 5. */
     private record NewVersion(UUID tenantId, String uploadedBy, String filename, String title, DocType docType,
-                              String mimeType, long sizeBytes, String contentHash, String objectKey) {
+                              String mimeType, long sizeBytes, String contentHash, String objectKey,
+                              java.util.Set<String> allowedGroups) {
     }
 }

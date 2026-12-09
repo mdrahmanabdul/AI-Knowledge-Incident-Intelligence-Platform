@@ -27,7 +27,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * jwt() creates a fake, already-validated token, so no Keycloak is needed for these tests.
  * (Real signature/issuer/audience checks are done by Spring Security against Keycloak at runtime.)
  */
-@SpringBootTest
+// The health check of PostgreSQL is switched off: this test is about security (health is public),
+// and must not fail with 503 just because the compose database is not running.
+@SpringBootTest(properties = "management.health.db.enabled=false")
 class SecurityBaselineTest {
 
     private static final String TENANT = "00000000-0000-0000-0000-000000000001";

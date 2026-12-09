@@ -1,5 +1,7 @@
 package com.akiip.query.adapter.in.web;
 
+import com.akiip.query.application.port.out.LlmQuotaExceededException;
+import com.akiip.query.application.port.out.LlmUnavailableException;
 import com.akiip.query.application.search.InvalidSearchRequestException;
 import com.akiip.query.application.search.SearchUnavailableException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -36,6 +38,20 @@ class QueryExceptionHandler {
         log.warn("Search unavailable on {} {}: {}", request.getMethod(), request.getRequestURI(), ex.toString());
         return problem(HttpStatus.SERVICE_UNAVAILABLE, "search-unavailable", "Search unavailable",
                 ex.getMessage(), request);
+    }
+
+    /** Day 20: the LLM gateway refused because the daily token budget is used up. */
+    @ExceptionHandler(LlmQuotaExceededException.class)
+    ProblemDetail handleQuota(LlmQuotaExceededException ex, HttpServletRequest request) {
+        return problem(HttpStatus.TOO_MANY_REQUESTS, "quota-exceeded", "LLM quota exceeded", ex.getMessage(), request);
+    }
+
+    /** Day 13: the LLM (Ollama, or the LLM gateway from Day 20) is down, too slow, or refused (quota). */
+    @ExceptionHandler(LlmUnavailableException.class)
+    ProblemDetail handleLlm(LlmUnavailableException ex, HttpServletRequest request) {
+        log.warn("LLM unavailable on {} {}: {}", request.getMethod(), request.getRequestURI(), ex.toString());
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, "llm-unavailable", "Language model unavailable",
+                ex.getMessage() + " Search without generation still works: POST /api/v1/search.", request);
     }
 
     /** Database down: a query fails (DataAccessException) or no transaction can start (TransactionException). */

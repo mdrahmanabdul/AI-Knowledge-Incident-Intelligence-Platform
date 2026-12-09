@@ -207,8 +207,8 @@ class SearchApiTest {
                 .andExpect(jsonPath("$.results[0].chunkId").value(data.escalationChunk.toString()))
                 .andReturn().getResponse().getContentAsString();
 
-        String logged = jdbc.queryForObject("SELECT query_text FROM retrieval_log WHERE id = ?::uuid", String.class,
-                JsonPath.read(body, "$.retrievalLogId"));
+        String logId = JsonPath.read(body, "$.retrievalLogId");   // a String variable: passed as one vararg, not as Object[]
+        String logged = jdbc.queryForObject("SELECT query_text FROM retrieval_log WHERE id = ?::uuid", String.class, logId);
         assertThat(logged).contains("<VPA:").doesNotContain(SearchTestData.PAYMENT_VPA);
         assertThat(body).doesNotContain(SearchTestData.PAYMENT_VPA);
     }

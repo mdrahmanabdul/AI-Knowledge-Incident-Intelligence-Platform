@@ -3,3 +3,4 @@ web-app/dist/
 target/
 .env
 bin/
+evaluation/reports/

@@ -32,6 +32,10 @@ public interface ChunkRepository extends JpaRepository<ChunkEntity, UUID> {
 
     List<ChunkEntity> findByDocumentVersionIdIn(Collection<UUID> versionIds);
 
+    /** Day 27: an earlier chunk of the document with the same text that already has a context prefix. */
+    java.util.Optional<ChunkEntity> findFirstByDocumentIdAndContentHashAndContextPrefixIsNotNull(UUID documentId,
+                                                                                               String contentHash);
+
     /** Delete step 2 ("purge"): the rows are gone; their chunk_embedding rows go with them (ON DELETE CASCADE). */
     @Modifying
     @Query("delete from ChunkEntity c where c.documentVersionId in :versionIds")

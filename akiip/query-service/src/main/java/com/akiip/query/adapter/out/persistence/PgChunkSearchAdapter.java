@@ -20,7 +20,8 @@ import java.util.UUID;
  *
  * <p>Both queries apply the same visibility rules: caller's tenant, current version only
  * (is_latest), document ACTIVE (deleted documents disappear at once, Day 9), no PARENT chunks,
- * optional document types. Day 17 adds the per-document permission filter here.
+ * optional document types, and (Day 17) the document's group restriction: a document with allowed_groups is only
+ * visible to members of one of those groups.
  */
 @Repository
 class PgChunkSearchAdapter implements ChunkSearchPort {
@@ -30,6 +31,7 @@ class PgChunkSearchAdapter implements ChunkSearchPort {
               AND c.is_latest
               AND c.chunk_level <> 'PARENT'
               AND d.status = 'ACTIVE'
+              AND (cardinality(d.allowed_groups) = 0 OR d.allowed_groups && CAST(:groups AS TEXT[]))
             """;
 
     private static final String DOC_TYPE_FILTER = " AND d.doc_type IN (:docTypes)";
@@ -121,6 +123,7 @@ class PgChunkSearchAdapter implements ChunkSearchPort {
     private static MapSqlParameterSource parameters(SearchFilter filter, int limit) {
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("tenantId", filter.tenantId())
+                .addValue("groups", groupsLiteral(filter.groups()))
                 .addValue("limit", limit);
         if (!filter.docTypes().isEmpty()) {
             params.addValue("docTypes", List.copyOf(filter.docTypes()));   // expanded to (?, ?, ...)
@@ -130,6 +133,18 @@ class PgChunkSearchAdapter implements ChunkSearchPort {
 
     private static String docTypeFilter(SearchFilter filter) {
         return filter.docTypes().isEmpty() ? "" : DOC_TYPE_FILTER;
+    }
+
+    /** PostgreSQL array literal {"a","b"}; values are quoted so commas or braces cannot break it. */
+    static String groupsLiteral(java.util.Set<String> groups) {
+        StringBuilder text = new StringBuilder("{");
+        for (String group : groups.stream().sorted().toList()) {
+            if (text.length() > 1) {
+                text.append(',');
+            }
+            text.append('"').append(group.replace("\\", "\\\\").replace("\"", "\\\"")).append('"');
+        }
+        return text.append('}').toString();
     }
 
     /** pgvector's text form: [0.1,-0.2,...]. Float.toString never uses a locale's decimal comma. */

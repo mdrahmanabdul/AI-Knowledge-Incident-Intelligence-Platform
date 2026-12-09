@@ -23,6 +23,9 @@ import java.util.UUID;
  *   <li>{@code file}    - required, the document (max 50 MB, see application.properties)</li>
  *   <li>{@code docType} - optional, RUNBOOK / POSTMORTEM / API_SPEC ... (default OTHER)</li>
  *   <li>{@code title}   - optional, defaults to the file name without extension</li>
+ *   <li>{@code allowedGroups} - optional (Day 17), comma-separated Keycloak groups that may read the document,
+ *       e.g. {@code sre,payments-team}. Not given: everyone in the tenant (or, for a new version, unchanged).
+ *       Only platform admins may restrict a document to groups they are not in themselves.</li>
  * </ul>
  * 202 Accepted + Location of the ingestion job for new content; 200 OK for a duplicate.
  */
@@ -40,7 +43,16 @@ public class DocumentUploadController {
     public ResponseEntity<UploadResponse> upload(CurrentUser user,
                                                  @RequestPart("file") MultipartFile file,
                                                  @RequestParam(value = "docType", defaultValue = "OTHER") DocType docType,
-                                                 @RequestParam(value = "title", required = false) String title) {
+                                                 @RequestParam(value = "title", required = false) String title,
+                                                 @RequestParam(value = "allowedGroups", required = false) String allowedGroups) {
+        java.util.Set<String> groups = allowedGroups == null ? null : parseGroups(allowedGroups);
+        if (groups != null && !groups.isEmpty() && !user.isMemberOf("platform-admins")
+                && groups.stream().noneMatch(user::isMemberOf)) {
+            throw new com.akiip.ingestion.application.UploadRejectedException(
+                    com.akiip.ingestion.application.UploadRejectedException.Reason.INVALID_REQUEST,
+                    "You can only restrict a document to groups you belong to " + user.groups()
+                            + ", otherwise you could not read it yourself.");
+        }
         UploadResult result = uploadDocument.upload(new UploadDocumentCommand(
                 user.tenantId(),
                 user.username(),
@@ -48,13 +60,24 @@ public class DocumentUploadController {
                 file.getSize(),
                 title,
                 docType,
-                file::getInputStream));   // Spring keeps the upload in a temp file; each call re-opens it
+                file::getInputStream,     // Spring keeps the upload in a temp file; each call re-opens it
+                groups));
 
         UploadResponse body = UploadResponse.from(result);
         if (result.duplicate()) {
             return ResponseEntity.ok(body);
         }
         return ResponseEntity.accepted().location(URI.create(body.jobUrl())).body(body);
+    }
+
+    static java.util.Set<String> parseGroups(String csv) {
+        java.util.Set<String> groups = new java.util.LinkedHashSet<>();
+        for (String part : csv.split(",")) {
+            if (!part.isBlank()) {
+                groups.add(part.strip());
+            }
+        }
+        return groups;
     }
 
     /** JSON body of the upload response. */

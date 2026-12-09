@@ -71,6 +71,11 @@ public class DocumentEntity {
     @Column(name = "deleted_at")
     private Instant deletedAt;
 
+    /** Day 17: groups whose members may read the document; empty = everyone in the tenant (migration V7). */
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.ARRAY)
+    @Column(name = "allowed_groups", nullable = false, columnDefinition = "text[]")
+    private String[] allowedGroups = new String[0];
+
     protected DocumentEntity() {
     }
 
@@ -108,6 +113,11 @@ public class DocumentEntity {
     }
 
     public void setUri(String uri) { this.uri = uri; }
+    public java.util.Set<String> getAllowedGroups() { return java.util.Set.of(allowedGroups == null ? new String[0] : allowedGroups); }
+    public void setAllowedGroups(java.util.Set<String> groups) {
+        this.allowedGroups = groups == null ? new String[0] : groups.stream().sorted().toArray(String[]::new);
+        this.updatedAt = Instant.now();
+    }
     public void setOwnerTeam(String ownerTeam) { this.ownerTeam = ownerTeam; }
     public void setLanguage(String language) { this.language = language; }
 

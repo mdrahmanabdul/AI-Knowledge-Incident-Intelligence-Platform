@@ -38,6 +38,7 @@ import java.util.UUID;
  * <pre>
  * 1. check     version must be CHUNKED (INDEXED = duplicate event -> skip)
  * 2. collect   the searchable chunks (CHILD + SUMMARY; PARENTs are only read, never searched)
+ *    context   Day 27 (optional): an LLM-written sentence situating each CHILD in its document
  * 3. cache     text = "section path + content"; key = SHA-256(text) + model.
  *              Unchanged chunks of a new version hit the cache and are NOT sent to the model.
  * 4. embed     only the misses, in batches (one Ollama call per batch); cache the new vectors
@@ -59,11 +60,14 @@ public class EmbedDocumentService {
     private final TransactionTemplate transaction;
     private final JsonMapper json;
     private final int batchSize;
+    private final com.akiip.ingestion.application.contextual.ChunkContextualizer contextualizer;
 
     public EmbedDocumentService(EmbeddingPort embeddings, EmbeddingStore store, ChunkRepository chunks,
                                 DocumentVersionRepository versions, IngestionJobRepository jobs,
                                 OutboxEventRepository outbox, TransactionTemplate transaction, JsonMapper json,
-                                @Value("${akiip.embedding.batch-size:32}") int batchSize) {
+                                @Value("${akiip.embedding.batch-size:32}") int batchSize,
+                                com.akiip.ingestion.application.contextual.ChunkContextualizer contextualizer) {
+        this.contextualizer = contextualizer;
         this.embeddings = embeddings;
         this.store = store;
         this.chunks = chunks;
@@ -83,6 +87,10 @@ public class EmbedDocumentService {
         List<ChunkEntity> searchable = transaction.execute(status -> searchableChunks(event));
         if (searchable == null) {
             return;
+        }
+        // 2b. Day 27: contextual retrieval (off unless akiip.contextual.enabled=true)
+        if (contextualizer.enabled()) {
+            contextualizer.addContext(searchable);
         }
 
         // 3. look up the cache: text hash -> vector
@@ -172,11 +180,15 @@ public class EmbedDocumentService {
     /**
      * What the model sees for a chunk: its heading path, then its text. The path adds context a
      * 300-token chunk lacks on its own ("Step 2" means little; "UPI Runbook > Diagnosis > Step 2" does).
+     * Day 27: with contextual retrieval, the LLM-written context sentence comes first.
      */
     static String embeddingText(ChunkEntity chunk) {
-        return chunk.getSectionPath() == null
+        String text = chunk.getSectionPath() == null
                 ? chunk.getContent()
                 : chunk.getSectionPath() + "\n\n" + chunk.getContent();
+        return chunk.getContextPrefix() == null || chunk.getContextPrefix().isBlank()
+                ? text
+                : chunk.getContextPrefix() + "\n\n" + text;
     }
 
     /** Also used by the purge to find this document's embedding_cache rows. */

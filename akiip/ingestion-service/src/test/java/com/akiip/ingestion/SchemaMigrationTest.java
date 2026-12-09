@@ -108,4 +108,23 @@ class SchemaMigrationTest {
 
         assertThat(extensions).containsExactly("vector");
     }
+
+    @Test
+    void days13To26MigrationsApplied_V6toV11() {
+        Integer applied = jdbc.queryForObject(
+                "SELECT count(*) FROM flyway_schema_history WHERE version IN ('6','7','8','9','10','11') AND success",
+                Integer.class);
+        List<String> tables = jdbc.queryForList("""
+                SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN
+                ('conversation', 'message', 'message_feedback', 'llm_usage', 'llm_cache', 'incident', 'incident_event',
+                 'incident_briefing', 'postmortem_draft', 'tool', 'tool_action', 'audit_event', 'prompt_template')
+                ORDER BY table_name""", String.class);
+        String aclColumn = jdbc.queryForObject("""
+                SELECT data_type FROM information_schema.columns WHERE table_name = 'document' AND column_name = 'allowed_groups'
+                """, String.class);
+
+        assertThat(applied).isEqualTo(6);
+        assertThat(tables).hasSize(13);
+        assertThat(aclColumn).isEqualTo("ARRAY");
+    }
 }
