@@ -1,0 +1,17 @@
+[
+  { "query": "ERR-1042",
+    "expect": "runbook-upi-switch-timeout",
+    "why": "exact error code: keyword search should nail it, vector search alone may not" },
+  { "query": "what should I do when ledger-writer keeps falling behind on payments.events?",
+    "expect": "runbook-kafka-consumer-lag",
+    "why": "a natural question with no alert name in it" },
+  { "query": "a customer got the same refund twice",
+    "expect": "postmortem-2026-05-duplicate-refunds",
+    "why": "paraphrase: the postmortem says 'paid twice' / 'duplicate refunds'" },
+  { "query": "services cannot get a database connection and time out after 30 seconds",
+    "expect": "runbook-postgres-connection-pool-exhausted",
+    "why": "symptom description instead of the HikariPool log line" },
+  { "query": "how do I renew an expired TLS certificate on the switch adapter",
+    "expect": "runbook-certificate-expiry",
+    "why": "competes with the March 2026 switch-outage postmortem, which also talks about TLS" }
+]

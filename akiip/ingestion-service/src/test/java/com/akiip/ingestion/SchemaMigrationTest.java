@@ -61,6 +61,26 @@ class SchemaMigrationTest {
     }
 
     @Test
+    void flywayAppliedV4AndV5_keywordSearchColumnAndRetrievalLog() {
+        Integer applied = jdbc.queryForObject(
+                "SELECT count(*) FROM flyway_schema_history WHERE version IN ('4', '5') AND success", Integer.class);
+        String generated = jdbc.queryForObject("""
+                SELECT is_generated FROM information_schema.columns
+                WHERE table_name = 'chunk' AND column_name = 'search_tsv'
+                """, String.class);
+        // the same normalisation query-service applies to questions (Day 10)
+        String normalised = jdbc.queryForObject("SELECT akiip_search_text('ERR-1042 <VPA:5d1e9a07> payments.events')",
+                String.class);
+        List<String> tables = jdbc.queryForList(
+                "SELECT table_name FROM information_schema.tables WHERE table_name = 'retrieval_log'", String.class);
+
+        assertThat(applied).isEqualTo(2);
+        assertThat(generated).isEqualTo("ALWAYS");
+        assertThat(normalised).isEqualTo("ERR 1042  VPA 5d1e9a07  payments events");
+        assertThat(tables).containsExactly("retrieval_log");
+    }
+
+    @Test
     void devTenantIsSeeded() {
         Integer tenants = jdbc.queryForObject(
                 "SELECT count(*) FROM tenant WHERE id = '00000000-0000-0000-0000-000000000001'",

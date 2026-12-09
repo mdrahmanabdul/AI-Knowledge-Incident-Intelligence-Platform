@@ -15,9 +15,20 @@
     <!-- Day 4: shared security baseline (JWT resource server, CurrentUser, problem+json errors) -->
     <dependency><groupId>com.akiip</groupId><artifactId>platform-commons</artifactId><version>${project.version}</version></dependency>
 
+    <!-- Day 10: search reads chunks with plain SQL (full-text + pgvector). The schema is owned by
+         ingestion-service's Flyway migrations, so no JPA and no Flyway at runtime here. -->
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></dependency>
+    <dependency><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId><scope>runtime</scope></dependency>
+
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
     <!-- Day 4: fake JWTs in tests (SecurityMockMvcRequestPostProcessors.jwt()) -->
     <dependency><groupId>org.springframework.security</groupId><artifactId>spring-security-test</artifactId><scope>test</scope></dependency>
+    <!-- Day 10: real PostgreSQL + pgvector in Docker for search tests. Flyway (library only, no
+         auto-configuration) applies ingestion-service's migration files to that database. -->
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-testcontainers</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>org.testcontainers</groupId><artifactId>testcontainers-postgresql</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>org.flywaydb</groupId><artifactId>flyway-core</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>org.flywaydb</groupId><artifactId>flyway-database-postgresql</artifactId><scope>test</scope></dependency>
   </dependencies>
 
   <build><plugins><plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId></plugin></plugins></build>

@@ -91,7 +91,24 @@ services:
     volumes:
       - ./keycloak:/opt/keycloak/data/import:ro
 
+  reranker:                                # Day 12: cross-encoder reranker for search (optional)
+    # Only starts with the "rerank" profile, because the first start downloads the model (~1.1 GB):
+    #   docker compose -f deploy/docker-compose/docker-compose.yml --profile rerank up -d
+    # Search works without it (results stay in fused order). Stop it with: ... stop reranker
+    # Apple Silicon / ARM laptops: use the image tag cpu-arm64-1.10 instead.
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.10
+    container_name: akiip-reranker
+    profiles: ["rerank"]
+    # bge-reranker-base: 278M-parameter cross-encoder, English + Chinese, max 512 tokens per pair.
+    # TEI accepts at most 32 texts per request by default; we rerank up to 50 candidates.
+    command: ["--model-id", "BAAI/bge-reranker-base", "--max-client-batch-size", "64"]
+    ports:
+      - "8089:80"                          # POST http://localhost:8089/rerank, GET /health
+    volumes:
+      - reranker-models:/data              # downloaded model, kept between restarts
+
 volumes:
   postgres-data:
   redpanda-data:
   object-store-data:
+  reranker-models:

@@ -308,7 +308,72 @@ Invoke-RestMethod -Method Delete http://localhost:8082/api/v1/documents/<documen
 Deleting twice is harmless; another tenant gets `404`; uploading the same file again restores the
 document as a new version.
 
-### 9. Ask the LLM through Spring AI (Day 2, model: qwen3:4b)
+### 9. Search: keyword + vector + fusion + rerank (Days 10-12)
+
+`POST /api/v1/search` (query-service, port 8081) finds the chunks that best answer a question, only
+from the caller's tenant, only current versions of non-deleted documents.
+
+```
+question -> redact PII -> keyword search (top 50) ---+
+                       -> embed -> vector search (top 50) --+-> RRF fusion (top 50) -> reranker -> top 8
+                                                                                     \-> retrieval_log row
+```
+
+| Step | How | Why |
+|---|---|---|
+| Keyword (Day 10) | PostgreSQL full-text search on `chunk.search_tsv` (generated column + GIN index, migration V4). Words are OR-ed and ranked with `ts_rank`; section path and detected error codes / alert names weigh more | Exact identifiers: `ERR-1042`, `U30`, `UpiSwitchTimeoutHigh` |
+| Vector (Day 10) | Question embedded with `nomic-embed-text` (`search_query:` prefix), cosine distance on the HNSW index, pgvector iterative scans so filters never leave you with fewer than 50 rows | Meaning: "same refund twice" finds "paid twice" |
+| Fusion (Day 11) | Reciprocal Rank Fusion, `score = sum 1/(60 + rank)` | The two scores are on different scales; ranks are not |
+| Rerank (Day 12) | Cross-encoder `BAAI/bge-reranker-base` (Hugging Face TEI container) reads question + chunk together and scores 0..1 | Much better ordering; slow, so only for the 50 candidates |
+| Abstain (Day 12) | Best rerank score below `akiip.search.abstain-below` (0.10) -> `"abstained": true` | Day 13 answers "not found" instead of guessing |
+
+Personal data in the question is replaced exactly like in documents (same key), so asking about
+`rahul.k@okaxis` still finds chunks containing its `<VPA:...>` placeholder; the real value never
+reaches the model or the log.
+
+**Start the reranker** (optional; the first start downloads ~1.1 GB):
+
+```powershell
+docker compose -f deploy/docker-compose/docker-compose.yml --profile rerank up -d
+docker logs -f akiip-reranker          # wait for "Ready"
+```
+
+**Search** (start query-service; it needs Postgres, Ollama and a token from step 3):
+
+```powershell
+$body = '{"query": "ERR-1042 after a deployment"}'
+Invoke-RestMethod -Method Post http://localhost:8081/api/v1/search -Headers @{ Authorization = "Bearer $token" } -ContentType "application/json" -Body $body | ConvertTo-Json -Depth 5
+```
+
+Optional fields: `"docTypes": ["RUNBOOK", "POSTMORTEM"]`, `"mode": "KEYWORD" | "VECTOR" | "HYBRID"`,
+`"rerank": false` (return all fused candidates, Day 11 view), `"limit": 20`.
+
+Every result shows how each stage ranked it: `keywordRank`, `vectorRank` (null = that method did not
+find it), `fusedRank`, `rrfScore`, `rerankScore`. The response also has `reranked`, `rerankFallback`
+(why the reranker was skipped), `abstained`, `warnings` and `timingsMs`.
+
+| Something is down | What search does |
+|---|---|
+| Reranker stopped, slow (> 8 s) or failing | Fused order, `"reranked": false`, `rerankFallback` says why; skipped for 30 s after a failure |
+| Ollama stopped | HYBRID: keyword results only + a warning. VECTOR: `503 search-unavailable` |
+| PostgreSQL stopped | `503 database-unavailable` |
+
+**Compare the stages** on 5 test questions (expected document's rank per stage):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File samples\compare-search.ps1
+```
+
+**What was searched** (one row per search; query stored after redaction):
+
+```powershell
+docker exec -it akiip-postgres psql -U akiip -d akiip -c "select created_at, query_text, mode, keyword_hits, vector_hits, reranked, abstained, round(top_score::numeric, 3) as top, latency_ms from retrieval_log order by created_at desc limit 5;"
+```
+
+Tests: `mvn -pl query-service -am test` (unit tests for fusion, search flow and the reranker client;
+search SQL and the API against a real PostgreSQL + pgvector in Docker, using ingestion-service's migrations).
+
+### 10. Ask the LLM through Spring AI (Day 2, model: qwen3:4b)
 
 ```powershell
 mvn -pl query-service spring-boot:run
@@ -321,6 +386,7 @@ curl.exe -H "Authorization: Bearer $token" "http://localhost:8081/api/v1/dev/ask
 |---|---|
 | query-service | 8081 |
 | ingestion-service | 8082 |
+| reranker (TEI, optional) | 8089 |
 
 ### Troubleshooting
 
@@ -346,3 +412,7 @@ curl.exe -H "Authorization: Bearer $token" "http://localhost:8081/api/v1/dev/ask
 | `/api/v1/dev/ask` answer starts with `<think>` | Shouldn't happen (it is stripped); check `akiip.llm.disable-thinking=true` in query-service |
 | `DELETE /documents/{id}` returns 403 | Only the `platform-admins` group may delete: use carol's token, not alice's |
 | A deleted document's files are still in RustFS | Look for `Purged document ...` in the ingestion-service log; failures go to `document.deleted.v1.dlq` |
+| `/search` results have `"reranked": false` | Read `rerankFallback`. Usually the reranker isn't started (`--profile rerank`) or is still downloading the model (`docker logs akiip-reranker`) |
+| Reranking always times out | CPU reranking of 50 chunks can take several seconds on a laptop: raise `akiip.rerank.timeout` or lower `akiip.search.candidates` |
+| `/search` finds nothing for a word that is in a document | Only current versions of ACTIVE documents in your tenant are searched, and the document must be `INDEXED` (check its ingestion job) |
+| `/search` gives `503 database-unavailable`, log says `column c.search_tsv does not exist` or `relation "retrieval_log" does not exist` | Restart ingestion-service once: it owns the database migrations, and V4/V5 add the search column and `retrieval_log` |
