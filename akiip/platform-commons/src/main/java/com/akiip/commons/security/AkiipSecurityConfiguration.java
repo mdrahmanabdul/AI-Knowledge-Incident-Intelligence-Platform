@@ -62,6 +62,8 @@ public class AkiipSecurityConfiguration {
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        // Graceful stop (samples/stop-backend.ps1): platform admins only, never public
+                        .requestMatchers("/actuator/shutdown").hasAuthority("GROUP_platform-admins")
                         .requestMatchers(properties.publicPaths().toArray(String[]::new)).permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2

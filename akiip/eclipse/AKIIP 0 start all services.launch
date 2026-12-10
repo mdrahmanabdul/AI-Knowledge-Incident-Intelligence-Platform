@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<launchConfiguration type="org.eclipse.debug.core.groups.GroupLaunchConfigurationType">
+    <listAttribute key="org.eclipse.debug.ui.favoriteGroups">
+        <listEntry value="org.eclipse.debug.ui.launchGroup.run"/>
+    </listAttribute>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.0.action" value="OUTPUT_REGEXP"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.0.actionParam" value="Started IngestionServiceApplication"/>
+    <booleanAttribute key="org.eclipse.debug.core.launchGroup.0.adoptIfRunning" value="true"/>
+    <booleanAttribute key="org.eclipse.debug.core.launchGroup.0.enabled" value="true"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.0.mode" value="inherit"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.0.name" value="AKIIP 1 ingestion-service"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.1.action" value="DELAY"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.1.actionParam" value="4"/>
+    <booleanAttribute key="org.eclipse.debug.core.launchGroup.1.adoptIfRunning" value="true"/>
+    <booleanAttribute key="org.eclipse.debug.core.launchGroup.1.enabled" value="true"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.1.mode" value="inherit"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.1.name" value="AKIIP 2 llm-gateway-service"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.2.action" value="DELAY"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.2.actionParam" value="4"/>
+    <booleanAttribute key="org.eclipse.debug.core.launchGroup.2.adoptIfRunning" value="true"/>
+    <booleanAttribute key="org.eclipse.debug.core.launchGroup.2.enabled" value="true"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.2.mode" value="inherit"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.2.name" value="AKIIP 3 query-service"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.3.action" value="DELAY"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.3.actionParam" value="4"/>
+    <booleanAttribute key="org.eclipse.debug.core.launchGroup.3.adoptIfRunning" value="true"/>
+    <booleanAttribute key="org.eclipse.debug.core.launchGroup.3.enabled" value="true"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.3.mode" value="inherit"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.3.name" value="AKIIP 4 ops-mcp-server"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.4.action" value="DELAY"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.4.actionParam" value="4"/>
+    <booleanAttribute key="org.eclipse.debug.core.launchGroup.4.adoptIfRunning" value="true"/>
+    <booleanAttribute key="org.eclipse.debug.core.launchGroup.4.enabled" value="true"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.4.mode" value="inherit"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.4.name" value="AKIIP 5 tool-execution-service"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.5.action" value="DELAY"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.5.actionParam" value="4"/>
+    <booleanAttribute key="org.eclipse.debug.core.launchGroup.5.adoptIfRunning" value="true"/>
+    <booleanAttribute key="org.eclipse.debug.core.launchGroup.5.enabled" value="true"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.5.mode" value="inherit"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.5.name" value="AKIIP 6 incident-intelligence-service"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.6.action" value="DELAY"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.6.actionParam" value="4"/>
+    <booleanAttribute key="org.eclipse.debug.core.launchGroup.6.adoptIfRunning" value="true"/>
+    <booleanAttribute key="org.eclipse.debug.core.launchGroup.6.enabled" value="true"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.6.mode" value="inherit"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.6.name" value="AKIIP 7 admin-service"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.7.action" value="DELAY"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.7.actionParam" value="4"/>
+    <booleanAttribute key="org.eclipse.debug.core.launchGroup.7.adoptIfRunning" value="true"/>
+    <booleanAttribute key="org.eclipse.debug.core.launchGroup.7.enabled" value="true"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.7.mode" value="inherit"/>
+    <stringAttribute key="org.eclipse.debug.core.launchGroup.7.name" value="AKIIP 8 gateway-service"/>
+</launchConfiguration>

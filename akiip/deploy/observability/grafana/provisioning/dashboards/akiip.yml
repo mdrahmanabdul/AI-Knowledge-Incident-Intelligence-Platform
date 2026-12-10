@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: akiip
+    folder: AKIIP
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards

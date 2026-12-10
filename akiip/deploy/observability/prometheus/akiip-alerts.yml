@@ -1,0 +1,70 @@
+# Day 30: AKIIP watches itself. These alerts go to Alertmanager, which sends them to AKIIP's own webhook
+# (incident-intelligence-service): an alert about the platform becomes an incident with a briefing, like any other.
+# The runbooks they link to are in docs/runbooks/ (and can be uploaded so the copilot cites them).
+groups:
+  - name: akiip-quality
+    rules:
+      - alert: AkiipHighAbstainRate
+        # More than 40% of answers in the last 30 minutes said "not in the knowledge base" (with at least 10 answers)
+        expr: |
+          sum(increase(akiip_answers_total{abstained="true"}[30m]))
+            / clamp_min(sum(increase(akiip_answers_total[30m])), 1) > 0.4
+          and sum(increase(akiip_answers_total[30m])) >= 10
+        for: 10m
+        labels: { severity: warning, service: query-service }
+        annotations:
+          summary: "AKIIP abstains on {{ $value | humanizePercentage }} of answers"
+          description: "Retrieval finds nothing relevant for many questions: missing documents (see Admin, knowledge gaps), a failed ingestion, or a broken embedding model."
+          runbook: docs/runbooks/high-abstain-rate.md
+
+      - alert: AkiipNegativeFeedbackSpike
+        expr: sum(increase(akiip_feedback_total{rating="DOWN"}[1h])) >= 5
+          and sum(increase(akiip_feedback_total{rating="DOWN"}[1h])) > 2 * (sum(increase(akiip_feedback_total{rating="UP"}[1h])) or vector(0))
+        for: 5m
+        labels: { severity: warning, service: query-service }
+        annotations:
+          summary: "Users dislike AKIIP answers ({{ $value }} thumbs-down in an hour)"
+          description: "Check Admin, feedback: wrong or outdated answers after a prompt change or a document update."
+          runbook: docs/runbooks/high-abstain-rate.md
+
+  - name: akiip-llm
+    rules:
+      - alert: AkiipLlmErrors
+        expr: sum(rate(akiip_llm_requests_total{status="ERROR"}[5m])) / clamp_min(sum(rate(akiip_llm_requests_total[5m])), 0.001) > 0.2
+        for: 5m
+        labels: { severity: critical, service: llm-gateway-service }
+        annotations:
+          summary: "More than 20% of LLM calls fail"
+          description: "Ollama is down, out of memory, or the model is missing (ollama list)."
+          runbook: docs/runbooks/llm-unavailable.md
+
+      - alert: AkiipSlowLlm
+        expr: histogram_quantile(0.95, sum by (le, purpose) (rate(akiip_llm_latency_seconds_bucket[10m]))) > 90
+        for: 10m
+        labels: { severity: warning, service: llm-gateway-service }
+        annotations:
+          summary: "p95 LLM latency for {{ $labels.purpose }} is {{ $value | humanizeDuration }}"
+          description: "The model is overloaded (several streams at once on a CPU) or swapping."
+          runbook: docs/runbooks/llm-unavailable.md
+
+  - name: akiip-services
+    rules:
+      - alert: AkiipServerErrors
+        expr: |
+          sum by (application) (rate(http_server_requests_seconds_count{status=~"5..", uri!~"/actuator.*"}[5m]))
+            / clamp_min(sum by (application) (rate(http_server_requests_seconds_count{uri!~"/actuator.*"}[5m])), 0.001) > 0.05
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.application }} answers 5xx to {{ $value | humanizePercentage }} of requests"
+          description: "Look at the service log (request id in X-Request-Id) and its dependencies: database, Kafka, object store, Keycloak."
+          runbook: docs/runbooks/service-errors.md
+
+      - alert: AkiipSlowSearch
+        expr: histogram_quantile(0.95, sum by (le) (rate(akiip_search_latency_seconds_bucket[10m]))) > 3
+        for: 10m
+        labels: { severity: warning, service: query-service }
+        annotations:
+          summary: "p95 search latency is {{ $value | humanizeDuration }}"
+          description: "Vector index not used, reranker slow, or the database is busy."
+          runbook: docs/runbooks/service-errors.md

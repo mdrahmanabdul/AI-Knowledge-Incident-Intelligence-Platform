@@ -131,7 +131,7 @@ class ReportController {
                       WHERE tenant_id = :t AND created_at >= :since AND (abstained OR top_score < 0.3)) gaps
                 GROUP BY normalised ORDER BY times DESC, last_asked DESC LIMIT :limit""", p));
         report.put("disliked", jdbc.queryForList("""
-                SELECT a.standalone_question AS question, f.reasons, f.comment, f.created_at
+                SELECT a.standalone_question AS question, array_to_string(f.reasons, ', ') AS reasons, f.comment, f.created_at
                 FROM message_feedback f JOIN message a ON a.id = f.message_id
                 WHERE f.tenant_id = :t AND f.created_at >= :since AND f.rating = 'DOWN'
                 ORDER BY f.created_at DESC LIMIT :limit""", p));
@@ -145,7 +145,7 @@ class ReportController {
         MapSqlParameterSource p = window(user, days).addValue("limit", Math.max(1, Math.min(limit, 200)))
                 .addValue("rating", rating == null || rating.isBlank() ? null : rating.strip().toUpperCase(Locale.ROOT));
         return jdbc.queryForList("""
-                SELECT f.created_at, f.rating, f.reasons, f.comment, f.user_subject, a.standalone_question AS question,
+                SELECT f.created_at, f.rating, array_to_string(f.reasons, ', ') AS reasons, f.comment, f.user_subject, a.standalone_question AS question,
                        left(a.content, 600) AS answer, a.confidence, a.groundedness, a.id AS message_id
                 FROM message_feedback f JOIN message a ON a.id = f.message_id
                 WHERE f.tenant_id = :t AND f.created_at >= :since AND (CAST(:rating AS TEXT) IS NULL OR f.rating = :rating)

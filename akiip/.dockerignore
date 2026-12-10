@@ -1,0 +1,13 @@
+**/target/
+**/node_modules/
+web-app/dist/
+.git/
+.github/
+.idea/
+.vscode/
+*.iml
+.env
+evaluation/reports/
+deploy/
+docs/
+samples/

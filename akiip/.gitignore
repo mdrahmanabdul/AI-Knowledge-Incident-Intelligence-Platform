@@ -4,3 +4,4 @@ target/
 .env
 bin/
 evaluation/reports/
+_to_delete/

@@ -32,10 +32,12 @@ class KeycloakServiceTokens implements ServiceTokens {
 
     KeycloakServiceTokens(JsonMapper json,
                           @Value("${spring.security.oauth2.resourceserver.jwt.issuer-uri}") String issuer,
+                          @Value("${akiip.incidents.bot.token-url:}") String tokenUrl,
                           @Value("${akiip.incidents.bot.client-id:akiip-incident-bot}") String clientId,
                           @Value("${akiip.incidents.bot.client-secret:}") String clientSecret) {
         this.json = json;
-        this.tokenUrl = issuer + "/protocol/openid-connect/token";
+        // In containers the issuer (http://localhost:8180/...) is not reachable: Day 30 sets token-url to http://keycloak:8080/...
+        this.tokenUrl = tokenUrl == null || tokenUrl.isBlank() ? issuer + "/protocol/openid-connect/token" : tokenUrl;
         this.clientId = clientId;
         this.clientSecret = clientSecret;
     }

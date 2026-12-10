@@ -78,6 +78,31 @@ class AdminApiTest {
     }
 
     @Test
+    void feedback_listsDislikedAnswers_withTheirReasonsAsText() throws Exception {
+        String conversation = UUID.randomUUID().toString();
+        String message = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO conversation (id, tenant_id, user_subject, title) VALUES (?::uuid, ?::uuid, 'sub-alice', 'VPN')",
+                conversation, tenant);
+        jdbc.update("""
+                INSERT INTO message (id, conversation_id, tenant_id, role, content, standalone_question)
+                VALUES (?::uuid, ?::uuid, ?::uuid, 'ASSISTANT', 'Use the old VPN.', 'What is the VPN policy?')""",
+                message, conversation, tenant);
+        jdbc.update("""
+                INSERT INTO message_feedback (id, message_id, tenant_id, user_subject, rating, reasons, comment)
+                VALUES (?::uuid, ?::uuid, ?::uuid, 'sub-alice', 'DOWN', ARRAY['WRONG', 'OUTDATED'], 'old policy')""",
+                UUID.randomUUID().toString(), message, tenant);
+
+        mvc.perform(get("/api/v1/admin/feedback").with(user("carol", "platform-admins")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].rating").value("DOWN"))
+                .andExpect(jsonPath("$[0].reasons").value("WRONG, OUTDATED"))
+                .andExpect(jsonPath("$[0].question").value("What is the VPN policy?"));
+        mvc.perform(get("/api/v1/admin/knowledge-gaps").with(user("carol", "platform-admins")))
+                .andExpect(jsonPath("$.disliked[0].reasons").value("WRONG, OUTDATED"))
+                .andExpect(jsonPath("$.disliked[0].comment").value("old policy"));
+    }
+
+    @Test
     void prompts_areVersioned_oneActive_andMustKeepTheCoreRules() throws Exception {
         mvc.perform(post("/api/v1/admin/prompts").with(user("carol", "platform-admins")).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"content\": \"Answer nicely.\"}"))

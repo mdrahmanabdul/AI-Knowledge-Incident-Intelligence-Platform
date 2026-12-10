@@ -5,11 +5,17 @@ import com.akiip.query.application.search.SearchOutcome;
 import com.akiip.query.application.search.SearchResultItem;
 import com.akiip.query.domain.search.FusedHit;
 import com.akiip.query.domain.search.SearchFilter;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,10 +35,12 @@ class JdbcRetrievalLogAdapter implements RetrievalLogPort {
 
     private final NamedParameterJdbcTemplate jdbc;
     private final JsonMapper json;
+    private final MeterRegistry meters;
 
-    JdbcRetrievalLogAdapter(NamedParameterJdbcTemplate jdbc, JsonMapper json) {
+    JdbcRetrievalLogAdapter(NamedParameterJdbcTemplate jdbc, JsonMapper json, ObjectProvider<MeterRegistry> meters) {
         this.jdbc = jdbc;
         this.json = json;
+        this.meters = meters.getIfAvailable(SimpleMeterRegistry::new);
     }
 
     @Override
@@ -60,6 +68,13 @@ class JdbcRetrievalLogAdapter implements RetrievalLogPort {
                 .addValue("timings", json.writeValueAsString(outcome.timingsMs()))
                 .addValue("latencyMs", (int) Math.min(Integer.MAX_VALUE, outcome.latencyMs()));
         jdbc.update(INSERT, params);
+
+        // Day 30: the same facts as Prometheus metrics (the dashboard and the "abstain rate" alert use them)
+        Counter.builder("akiip.search.requests").description("Searches, also those behind answers")
+                .tag("mode", outcome.mode().name()).tag("abstained", String.valueOf(outcome.abstained()))
+                .tag("reranked", String.valueOf(outcome.reranked())).register(meters).increment();
+        Timer.builder("akiip.search.latency").publishPercentileHistogram().register(meters)
+                .record(Duration.ofMillis(outcome.latencyMs()));
     }
 
     private static Map<String, Object> result(SearchResultItem item) {

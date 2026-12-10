@@ -1,0 +1,103 @@
+# Day 30: build and test on every push and pull request.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Java build and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      # Testcontainers starts PostgreSQL (pgvector), Redpanda and the S3 store itself: the runner has Docker.
+      # Tests that need a live LLM use a fake model, so no Ollama is needed in CI.
+      - name: mvn verify
+        run: mvn -B -ntp verify
+      - name: Test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surefire-reports
+          path: "**/target/surefire-reports/*.txt"
+          retention-days: 7
+
+  web-app:
+    name: Web app type check and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web-app/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+
+  config:
+    name: Monitoring config check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: promtool check (Prometheus config and alert rules)
+        run: |
+          docker run --rm -v "$PWD/deploy/observability/prometheus:/p" --entrypoint promtool prom/prometheus:v3.5.0 \
+            check rules /p/akiip-alerts.yml
+      - name: amtool check (Alertmanager config)
+        run: |
+          docker run --rm -v "$PWD/deploy/observability/alertmanager:/a" --entrypoint amtool prom/alertmanager:v0.28.1 \
+            check-config /a/alertmanager.yml
+      - name: docker compose config
+        run: docker compose -f deploy/docker-compose/docker-compose.yml --profile apps --profile observability config -q
+
+  images:
+    name: Container images
+    needs: [backend, web-app]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { module: query-service, target: service }
+          - { module: ingestion-service, target: service }
+          - { module: llm-gateway-service, target: service }
+          - { module: incident-intelligence-service, target: service }
+          - { module: tool-execution-service, target: service }
+          - { module: admin-service, target: service }
+          - { module: mcp-servers/ops-mcp-server, target: service }
+          - { module: gateway-service, target: gateway }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      # Builds only (no registry push): add docker/login-action + push: true to publish, e.g. to ghcr.io
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: ${{ matrix.target }}
+          build-args: MODULE=${{ matrix.module }}
+          push: false
+          cache-from: type=gha,scope=${{ matrix.module }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.module }}

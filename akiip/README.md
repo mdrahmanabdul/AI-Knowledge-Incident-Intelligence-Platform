@@ -2,6 +2,60 @@
 
 AI Knowledge and Incident Intelligence Platform: a Maven multi-module Spring Boot workspace.
 
+An on-call engineer asks "How do I fix UPI switch timeouts with ERR-1042?" and gets an answer built only from the
+team's runbooks, postmortems, API specs and chat threads, with numbered citations to the exact sections, a
+confidence level, and an honest "not in the knowledge base" when the documents don't cover it. When an alert fires,
+AKIIP opens an incident, finds similar past incidents and what fixed them, writes a briefing for the responder,
+can read live state and propose actions through tools that a second engineer approves, and drafts the postmortem
+that then becomes searchable knowledge itself.
+
+```
+                         browser (React, Keycloak login)          Alertmanager
+                                    |                                   |
+                          gateway-service :8080  (JWT, rate limits, routing, web app)
+          ┌──────────────┬───────────┼─────────────┬──────────────┬─────┴──────────┐
+   query-service    ingestion-service   incident-intelligence   tool-execution    admin-service
+   :8081 search,    :8082 upload ->     :8084 incidents,        :8085 risk tiers, :8086 usage,
+   answers,         Kafka: parse,       similar, briefing,      approvals, audit  quality, gaps,
+   conversations,   chunk, redact,      postmortems, trends            |          prompts
+   guardrails       embed                       |               ops-mcp-server :8087 (MCP tools)
+        |                |                      |
+        └──── llm-gateway-service :8083 (routes, quotas, cache, usage) ──── Ollama qwen3:4b
+                         |
+   PostgreSQL 17 + pgvector (documents, chunks, vectors, full text, conversations, incidents, audit)
+   Redpanda (Kafka) · RustFS (S3) · Keycloak · TEI reranker (optional) · Prometheus/Grafana (optional)
+```
+
+| Day | What was built | README section |
+|---|---|---|
+| 1-4 | Workspace, local stack, schema, Keycloak security | 1-3 |
+| 5-9 | Upload, Kafka pipeline, parsing, chunking, embeddings, PII redaction, delete | 4-8 |
+| 10-12 | Hybrid search: keyword + vector, RRF fusion, reranking | 9 |
+| 13-16 | Grounded answers with verified citations, conversations, streaming, feedback | 10-11 |
+| 17-19 | Document permissions, golden-set evaluation, prompt-injection guardrails | 12-14 |
+| 20 | LLM gateway: routes, quotas, cache, usage | 15 |
+| 21-23 | Incidents from alerts, similar incidents, copilot briefing, postmortems, trends | 16-18 |
+| 24-26 | MCP tools, risk tiers, approvals, hash-chained audit, admin reports | 19-21 |
+| 27 | Contextual retrieval, API gateway | 22 |
+| 28-29 | Web app | 23-24 |
+| 30 | Containers, CI, metrics, alerts, dashboards, ADRs, runbooks, demo | 25 |
+
+Design decisions: [docs/adr](docs/adr/README.md). Operating it: [docs/runbooks](docs/runbooks/README.md).
+
+### Quick start
+
+```powershell
+ollama pull qwen3:4b; ollama pull nomic-embed-text
+docker compose -f deploy/docker-compose/docker-compose.yml up -d                       # infrastructure
+docker compose -f deploy/docker-compose/docker-compose.yml --profile apps up -d --build # all services + web app
+powershell -ExecutionPolicy Bypass -File samples\demo.ps1                              # guided run (uploads samples)
+# browser: http://localhost:8080  (alice/alice, dave/dave, carol/carol)
+```
+
+For development, run the services from Eclipse (step by step, with ready-made launch configurations:
+[docs/run-in-eclipse.md](docs/run-in-eclipse.md)) or with `mvn -pl <module> spring-boot:run`. Check everything with
+`samples\check-backend.ps1`. Stop everything gracefully with `samples\stop-backend.ps1` (add `-Containers` to stop Docker too).
+
 ## Requirements
 
 - Java 21
@@ -773,6 +827,109 @@ mvn -pl gateway-service spring-boot:run
 Invoke-RestMethod http://localhost:8080/api/v1/me -Headers @{ Authorization = "Bearer $token" }
 ```
 
+### 23. Web app: sign-in, ask, documents (Day 28)
+
+`web-app/` is a React 19 + TypeScript single-page app built with Vite. It signs in with Keycloak (realm `akiip`,
+public client `akiip-web`, Authorization Code + PKCE S256). The access token lives only in memory and is refreshed 30 s
+before it expires; every call goes to the API gateway with `Authorization: Bearer …`.
+
+```powershell
+cd web-app
+npm install
+npm run dev          # http://localhost:5173, /api is proxied to the gateway on :8080
+# or: npm run build  -> web-app/dist, served by the gateway at http://localhost:8080
+```
+
+Start Keycloak, the services you want and the gateway first (`mvn -pl gateway-service spring-boot:run`). Sign in as
+`alice/alice` (payments-team, sre), `bob/bob` (payments-team), `dave/dave` (sre) or `carol/carol`
+(platform-admins: sees the Admin screen).
+
+| Screen | What it does | API |
+|---|---|---|
+| Ask | Conversations on the left. Answers stream in token by token, then the verified answer replaces the raw text. Citations `[1]` are chips: a click opens the exact chunk and its whole section, with a warning when a newer version exists. Confidence, groundedness, "not verified" citations, warnings. Helpful / not helpful with reasons. "Use tools" lets the answer read live data and propose actions you confirm in place. | `/api/v1/conversations`, `/api/v1/chunks/{id}`, `/api/v1/messages/{id}/feedback`, `/api/v1/actions/{id}/confirm` |
+| Documents | Upload with type, title and "only for groups"; the page polls the ingestion job until it succeeds or fails. List with type and title filters. Admins change who may read a document or delete it. | `/api/v1/documents`, `/api/v1/ingestion-jobs/{id}` |
+
+The stream is read with `fetch`, not `EventSource`, because `EventSource` can't POST or send an `Authorization` header
+(`src/api.ts`, `postStream`). Answer text is rendered by a small Markdown renderer that never interprets HTML from the
+model (`src/components/Markdown.tsx`), so a poisoned document can't inject script into the page.
+
+### 24. Web app: incidents, approvals, admin (Day 29)
+
+| Screen | What it does | API |
+|---|---|---|
+| Incidents | List with status filter; open one by hand. Detail: status buttons (resolving asks for root cause and fix, which feed similar-incident search), timeline with notes, similar past incidents with the reasons and their fix, related postmortems, copilot briefing with clickable sources, postmortem draft and "publish to knowledge base". | `/api/v1/incidents/**` |
+| Trends | Totals, per month, per service, root-cause categories and noisiest alerts, with mean time to resolve. | `/api/v1/analytics/incidents/trends` |
+| Approvals | Inbox of actions waiting for you, with arguments, reason and expiry; approve (it runs) or reject. Your own requests can only be cancelled (four-eyes). Recent actions with results. Every tool you may use, with a form built from its JSON schema. | `/api/v1/actions/**`, `/api/v1/tools` |
+| Admin (platform-admins) | Usage and estimated cost; answer quality; knowledge gaps (questions nobody could answer: write these documents next); feedback; versions of the answer prompt with activate/rollback; tool settings (enabled, tier, groups); audit log with hash-chain check. | `/api/v1/admin/**`, `/api/v1/tools/admin`, `/api/v1/audit/**` |
+
+Charts are plain CSS bars, so the app has no chart library. `npm run typecheck` checks types without building.
+
+A demo path through all screens: as `alice`, upload the runbooks in `samples/` and ask "How do I fix ERR-1042
+timeouts?"; send an alert with `samples/send-alert.ps1`; open the new incident, generate the briefing, and ask with
+"Use tools" on to restart the deployment (tier 2, so it waits for approval); sign in as `dave` (another sre) and approve
+it in Approvals; resolve the incident and publish the postmortem draft; sign in as `carol` and check Admin → audit.
+
+### 25. Containers, CI and monitoring (Day 30)
+
+**Containers.** One `Dockerfile` at the root builds any service (`--build-arg MODULE=...`): a Maven stage, Spring
+Boot's layered jar (dependencies and application in separate image layers), a JRE-only runtime image that runs as a
+non-root user. The `gateway` target also builds the web app with Node and serves it. The compose file gets an `apps`
+profile with all eight services:
+
+```powershell
+docker compose -f deploy/docker-compose/docker-compose.yml up -d --force-recreate keycloak   # once: fixed issuer
+docker compose -f deploy/docker-compose/docker-compose.yml --profile apps up -d --build      # first build ~10 min
+# open http://localhost:8080 and sign in as alice/alice
+```
+
+Inside the Docker network services call each other by name (`query:8081`). Keycloak now has a fixed hostname
+(`KC_HOSTNAME=http://localhost:8180`), so a token says the same issuer whether the browser or a container asked for
+it; containers fetch the signing keys from `http://keycloak:8080` (`...JWKSETURI`). Ollama stays native on the
+host (`host.docker.internal:11434`). Each container is capped at 768 MB; all eight need about 6 GB.
+
+**Metrics.** Every service exposes `/actuator/prometheus` (public like health; keep it off the internet in
+production). Besides HTTP and JVM metrics there are domain meters:
+
+| Metric | Labels | From |
+|---|---|---|
+| `akiip_answers_total` | `abstained`, `reason`, `confidence` | every answer in a conversation |
+| `akiip_feedback_total` | `rating` | thumbs up / down |
+| `akiip_search_requests_total`, `akiip_search_latency_seconds` | `mode`, `abstained`, `reranked` | every search |
+| `akiip_llm_requests_total`, `akiip_llm_tokens_total`, `akiip_llm_latency_seconds` | `purpose`, `model`, `status` / `kind` | every LLM call through the gateway |
+
+Users are never a label (that would be one time series per user); per-user numbers stay in the admin reports.
+
+```powershell
+docker compose -f deploy/docker-compose/docker-compose.yml --profile observability up -d
+# Prometheus http://localhost:9090 · Alertmanager http://localhost:9093 · Grafana http://localhost:3000 (admin/admin)
+```
+
+Grafana opens with the **AKIIP overview** dashboard: answers by confidence, why answers abstained, search latency,
+tokens per minute by purpose, LLM latency, cache hit share, requests, 5xx share, p95 latency and heap per service.
+
+**AKIIP alerts on itself.** `deploy/observability/prometheus/akiip-alerts.yml` has six rules: high abstain rate,
+thumbs-down spike, LLM errors, slow LLM, 5xx share, slow search. Alertmanager sends them to AKIIP's own webhook,
+so a platform problem becomes an incident with a briefing, and if you upload `docs/runbooks/*.md` as runbooks, the
+briefing cites them.
+
+**CI** (`.github/workflows/ci.yml`), on every push and pull request:
+`mvn verify` with Testcontainers (PostgreSQL + pgvector, Redpanda, the S3 store), the web app type check and build,
+`promtool`/`amtool` checks of the monitoring config and `docker compose config`; on pushes to `main` it also builds
+all eight images (no registry push until you add a login step).
+
+**Docs.** `docs/adr/` has nine architecture decision records (why services, why pgvector + RRF, why an outbox, why a
+local model behind a gateway, how answers stay grounded, security, tool approvals, the edge gateway, monitoring).
+`docs/runbooks/` has the runbooks the alerts link to.
+
+**Demo.** `samples/demo.ps1` runs the whole story through the gateway in about five minutes: upload, search,
+cited answer with a follow-up, an honest "not found", feedback, an alert that opens an incident, similar incidents,
+the copilot briefing, a read-only tool and a four-eyes restart, resolution with a postmortem draft, and the admin
+reports with the audit chain check.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File samples\demo.ps1
+```
+
 <!-- next-day-sections -->
 
 ### LLM smoke test (Day 2, model: qwen3:4b)
@@ -795,6 +952,9 @@ curl.exe -H "Authorization: Bearer $token" "http://localhost:8081/api/v1/dev/ask
 | admin-service | 8086 |
 | ops-mcp-server (MCP) | 8087 |
 | reranker (TEI, optional) | 8089 |
+| web app dev server (Vite) | 5173 |
+| Keycloak | 8180 |
+| Prometheus / Alertmanager / Grafana (optional) | 9090 / 9093 / 3000 |
 
 ### Troubleshooting
 
@@ -842,3 +1002,10 @@ curl.exe -H "Authorization: Bearer $token" "http://localhost:8081/api/v1/dev/ask
 | `503 service-unavailable` from :8080 | The named service isn't running; the gateway only forwards |
 | A document disappeared for some users | It is restricted (`allowedGroups`). Check `GET /api/v1/documents/{id}` as a platform admin |
 | `/search` gives `503 database-unavailable`, log says `column c.search_tsv does not exist` or `relation "retrieval_log" does not exist` | Restart ingestion-service once: it owns the database migrations, and V4/V5 add the search column and `retrieval_log` |
+| Web app shows "Cannot reach the sign-in server" | Keycloak isn't running on :8180, or `VITE_KEYCLOAK_URL` points elsewhere |
+| Web app login loops or says "Invalid redirect uri" | Recreate Keycloak so the realm has the `localhost:5173` / `localhost:8080` redirect URIs of `akiip-web` |
+| Containers (`--profile apps`) answer `401` to every call | Keycloak was not recreated after Day 30 (no fixed `KC_HOSTNAME`), so the issuer differs: `docker compose ... up -d --force-recreate keycloak` |
+| Containers can't reach Ollama | On Windows set the environment variable `OLLAMA_HOST=0.0.0.0` and restart Ollama; test with `docker exec akiip-query curl -s http://host.docker.internal:11434/api/tags` (or from any container with curl) |
+| A container restarts with `OutOfMemoryError` | Raise `deploy.resources.limits.memory` in `x-akiip-app` (compose file), or give Docker Desktop more memory |
+| Grafana panels are empty | Prometheus → Status → Targets: the services must be `UP` (host or container job); the domain metrics appear after the first answer/search |
+| Alerts don't open incidents | Alertmanager posts to `host.docker.internal:8084`; with `--profile apps` change the URL in `deploy/observability/alertmanager/alertmanager.yml` to `http://incident-intelligence:8084/...` |

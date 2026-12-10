@@ -17,6 +17,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -90,6 +91,13 @@ class SecurityBaselineTest {
     void healthEndpoint_isPublic() throws Exception {
         mvc.perform(get("/actuator/health"))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void shutdownEndpoint_isOnlyForPlatformAdmins() throws Exception {
+        // only the "no" paths: a successful call would stop this test's application context
+        mvc.perform(post("/actuator/shutdown")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/actuator/shutdown").with(user("alice", TENANT, "sre"))).andExpect(status().isForbidden());
     }
 
     @Test

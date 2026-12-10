@@ -1,0 +1,19 @@
+# Day 30: every alert goes to AKIIP's incident webhook (Day 21). The token must match
+# akiip.incidents.webhook-token of incident-intelligence-service.
+route:
+  receiver: akiip-incidents
+  group_by: [alertname, service]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+
+receivers:
+  - name: akiip-incidents
+    webhook_configs:
+      # incident-intelligence-service on the laptop; with --profile apps use http://incident-intelligence:8084/...
+      - url: http://host.docker.internal:8084/api/v1/webhooks/alertmanager
+        send_resolved: true
+        http_config:
+          http_headers:
+            X-AKIIP-Webhook-Token:
+              values: [dev-webhook-token-change-me]

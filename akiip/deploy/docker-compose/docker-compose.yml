@@ -7,6 +7,26 @@
 # don't clash with other projects you may already run on this laptop.
 # Ollama is NOT here: it runs natively on Windows (better performance) on port 11434.
 
+# Day 30: settings shared by the AKIIP service containers (profile "apps", below)
+x-akiip-env: &akiip-env
+  SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/akiip
+  SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI: http://keycloak:8080/realms/akiip/protocol/openid-connect/certs
+  SPRING_AI_OLLAMA_BASEURL: http://host.docker.internal:11434
+  JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError
+
+x-akiip-app: &akiip-app
+  profiles: ["apps"]
+  restart: unless-stopped
+  stop_grace_period: 30s          # docker stop sends SIGTERM: Spring finishes running requests (up to 20 s), then exits
+  environment: *akiip-env
+  extra_hosts: ["host.docker.internal:host-gateway"]   # Ollama on the host (Linux needs this line; Docker Desktop has it)
+  depends_on:
+    postgres: { condition: service_healthy }
+    keycloak: { condition: service_started }
+  deploy:
+    resources:
+      limits: { memory: 768m }
+
 name: akiip
 
 services:
@@ -86,6 +106,9 @@ services:
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      # Day 30: tokens always say iss=http://localhost:8180/realms/akiip, also when a container asks keycloak:8080
+      KC_HOSTNAME: http://localhost:8180
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
     ports:
       - "8180:8080"                        # Admin console -> http://localhost:8180  (realm: akiip)
     volumes:
@@ -107,8 +130,153 @@ services:
     volumes:
       - reranker-models:/data              # downloaded model, kept between restarts
 
+  # ===================================================================================================
+  # Day 30, profile "apps": every AKIIP service in a container (instead of mvn spring-boot:run).
+  #   docker compose -f deploy/docker-compose/docker-compose.yml --profile apps up -d --build
+  #   open http://localhost:8080  (sign in as alice/alice)
+  # Needs ~6 GB of RAM for the eight JVMs. Ollama stays native on the host (host.docker.internal:11434).
+  # Inside the network services talk by name (query:8081 ...). Tokens still say iss=http://localhost:8180/realms/akiip
+  # (KC_HOSTNAME above), and keys are fetched from http://keycloak:8080.
+  # ===================================================================================================
+
+  ingestion:
+    <<: *akiip-app
+    image: akiip/ingestion-service:dev
+    build: { context: ../.., args: { MODULE: ingestion-service }, target: service }
+    container_name: akiip-ingestion
+    environment:
+      <<: *akiip-env
+      SPRING_KAFKA_BOOTSTRAPSERVERS: redpanda:9092
+      AKIIP_STORAGE_ENDPOINT: http://object-store:9000
+    ports: ["8082:8082"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redpanda: { condition: service_healthy }
+      object-store: { condition: service_started }
+
+  query:
+    <<: *akiip-app
+    image: akiip/query-service:dev
+    build: { context: ../.., args: { MODULE: query-service }, target: service }
+    container_name: akiip-query
+    environment:
+      <<: *akiip-env
+      AKIIP_LLM_GATEWAYURL: http://llm-gateway:8083
+      AKIIP_TOOLS_SERVICEURL: http://tool-execution:8085
+      AKIIP_RERANK_BASEURL: http://reranker:80
+    ports: ["8081:8081"]
+
+  llm-gateway:
+    <<: *akiip-app
+    image: akiip/llm-gateway-service:dev
+    build: { context: ../.., args: { MODULE: llm-gateway-service }, target: service }
+    container_name: akiip-llm-gateway
+    ports: ["8083:8083"]
+
+  incident-intelligence:
+    <<: *akiip-app
+    image: akiip/incident-intelligence-service:dev
+    build: { context: ../.., args: { MODULE: incident-intelligence-service }, target: service }
+    container_name: akiip-incident-intelligence
+    environment:
+      <<: *akiip-env
+      AKIIP_INCIDENTS_QUERYSERVICEURL: http://query:8081
+      AKIIP_INCIDENTS_LLMGATEWAYURL: http://llm-gateway:8083
+      AKIIP_INCIDENTS_INGESTIONSERVICEURL: http://ingestion:8082
+      AKIIP_INCIDENTS_TOOLSERVICEURL: http://tool-execution:8085
+      AKIIP_INCIDENTS_BOT_TOKENURL: http://keycloak:8080/realms/akiip/protocol/openid-connect/token
+    ports: ["8084:8084"]
+
+  tool-execution:
+    <<: *akiip-app
+    image: akiip/tool-execution-service:dev
+    build: { context: ../.., args: { MODULE: tool-execution-service }, target: service }
+    container_name: akiip-tool-execution
+    environment:
+      <<: *akiip-env
+      AKIIP_TOOLS_SERVERS: http://ops-mcp:8087/mcp
+    ports: ["8085:8085"]
+
+  admin:
+    <<: *akiip-app
+    image: akiip/admin-service:dev
+    build: { context: ../.., args: { MODULE: admin-service }, target: service }
+    container_name: akiip-admin
+    ports: ["8086:8086"]
+
+  ops-mcp:
+    <<: *akiip-app
+    image: akiip/ops-mcp-server:dev
+    build: { context: ../.., args: { MODULE: mcp-servers/ops-mcp-server }, target: service }
+    container_name: akiip-ops-mcp
+    environment:
+      <<: *akiip-env
+      AKIIP_MCP_PROMETHEUSURL: ${AKIIP_MCP_PROMETHEUSURL:-}     # http://prometheus:9090 with --profile observability
+    ports: ["8087:8087"]
+
+  gateway:
+    <<: *akiip-app
+    image: akiip/gateway-service:dev
+    build: { context: ../.., args: { MODULE: gateway-service }, target: gateway }   # includes the built web app
+    container_name: akiip-gateway
+    environment:
+      <<: *akiip-env
+      AKIIP_EDGE_QUERY: http://query:8081
+      AKIIP_EDGE_INGESTION: http://ingestion:8082
+      AKIIP_EDGE_LLMGATEWAY: http://llm-gateway:8083
+      AKIIP_EDGE_INCIDENTS: http://incident-intelligence:8084
+      AKIIP_EDGE_TOOLS: http://tool-execution:8085
+      AKIIP_EDGE_ADMIN: http://admin:8086
+    ports: ["8080:8080"]
+
+  # ===================================================================================================
+  # Day 30, profile "observability": metrics, dashboards and alerts.
+  #   docker compose -f deploy/docker-compose/docker-compose.yml --profile observability up -d
+  #   Prometheus http://localhost:9090   Alertmanager http://localhost:9093   Grafana http://localhost:3000 (admin/admin)
+  # Prometheus scrapes /actuator/prometheus of every service, on the host (mvn spring-boot:run) and in containers
+  # (--profile apps): whichever is running is "up". AKIIP alerts on itself, and Alertmanager sends those alerts to
+  # AKIIP's own webhook, so they open incidents like any production alert.
+  # ===================================================================================================
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    container_name: akiip-prometheus
+    profiles: ["observability"]
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=7d", "--web.enable-lifecycle"]
+    ports: ["9090:9090"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes:
+      - ../observability/prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    container_name: akiip-alertmanager
+    profiles: ["observability"]
+    command: ["--config.file=/etc/alertmanager/alertmanager.yml"]
+    ports: ["9093:9093"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes:
+      - ../observability/alertmanager:/etc/alertmanager:ro
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    container_name: akiip-grafana
+    profiles: ["observability"]
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+    ports: ["3000:3000"]
+    volumes:
+      - ../observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+
 volumes:
   postgres-data:
   redpanda-data:
   object-store-data:
   reranker-models:
+  prometheus-data:
+  grafana-data:

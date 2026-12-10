@@ -14,7 +14,7 @@ import java.util.List;
  */
 @ConfigurationProperties(prefix = "akiip.security")
 public record AkiipSecurityProperties(
-        @DefaultValue({"/actuator/health/**", "/actuator/info", "/error"}) List<String> publicPaths,
+        @DefaultValue({"/actuator/health/**", "/actuator/info", "/actuator/prometheus", "/error"}) List<String> publicPaths,
         @DefaultValue({}) List<String> corsAllowedOrigins) {
 
     public AkiipSecurityProperties {

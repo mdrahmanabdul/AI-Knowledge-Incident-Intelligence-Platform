@@ -5,6 +5,10 @@ import com.akiip.query.application.conversation.Conversation;
 import com.akiip.query.application.conversation.ConversationPort;
 import com.akiip.query.application.conversation.Feedback;
 import com.akiip.query.application.conversation.StoredMessage;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -36,10 +40,12 @@ class JdbcConversationAdapter implements ConversationPort {
 
     private final NamedParameterJdbcTemplate jdbc;
     private final JsonMapper json;
+    private final MeterRegistry meters;
 
-    JdbcConversationAdapter(NamedParameterJdbcTemplate jdbc, JsonMapper json) {
+    JdbcConversationAdapter(NamedParameterJdbcTemplate jdbc, JsonMapper json, ObjectProvider<MeterRegistry> meters) {
         this.jdbc = jdbc;
         this.json = json;
+        this.meters = meters.getIfAvailable(SimpleMeterRegistry::new);
     }
 
     @Override
@@ -99,6 +105,14 @@ class JdbcConversationAdapter implements ConversationPort {
                 .addValue("model", m.model()).addValue("promptTokens", m.promptTokens())
                 .addValue("completionTokens", m.completionTokens()).addValue("latencyMs", m.latencyMs())
                 .addValue("createdAt", Timestamp.from(m.createdAt())));
+        if (m.role() == StoredMessage.Role.ASSISTANT) {
+            // Day 30: answers by outcome; abstain rate = abstained="true" / all
+            Counter.builder("akiip.answers").description("Answers given in conversations")
+                    .tag("abstained", String.valueOf(m.abstained()))
+                    .tag("reason", m.abstainReason() == null ? "none" : m.abstainReason())
+                    .tag("confidence", m.confidence() == null ? "none" : m.confidence())
+                    .register(meters).increment();
+        }
     }
 
     @Override
@@ -131,6 +145,7 @@ class JdbcConversationAdapter implements ConversationPort {
                 .addValue("subject", f.userSubject()).addValue("rating", f.rating().name())
                 .addValue("reasons", PgChunkSearchAdapter.groupsLiteral(new java.util.LinkedHashSet<>(f.reasons())))
                 .addValue("comment", f.comment()).addValue("createdAt", Timestamp.from(f.createdAt())));
+        Counter.builder("akiip.feedback").tag("rating", f.rating().name()).register(meters).increment();
     }
 
     private Conversation conversation(ResultSet rs, int row) throws SQLException {

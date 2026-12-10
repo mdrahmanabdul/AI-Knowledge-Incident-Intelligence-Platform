@@ -1,0 +1,40 @@
+# Day 30: Prometheus for AKIIP. Every service exposes /actuator/prometheus (no token needed, like /actuator/health).
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/akiip-alerts.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+scrape_configs:
+  # Services started on the laptop with mvn spring-boot:run (Prometheus runs in Docker, so they are on host.docker.internal)
+  - job_name: akiip-host
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets:
+          - host.docker.internal:8080   # gateway-service
+          - host.docker.internal:8081   # query-service
+          - host.docker.internal:8082   # ingestion-service
+          - host.docker.internal:8083   # llm-gateway-service
+          - host.docker.internal:8084   # incident-intelligence-service
+          - host.docker.internal:8085   # tool-execution-service
+          - host.docker.internal:8086   # admin-service
+          - host.docker.internal:8087   # ops-mcp-server
+        labels: { runtime: host }
+
+  # The same services in containers (docker compose --profile apps)
+  - job_name: akiip-containers
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["gateway:8080", "query:8081", "ingestion:8082", "llm-gateway:8083", "incident-intelligence:8084",
+                  "tool-execution:8085", "admin:8086", "ops-mcp:8087"]
+        labels: { runtime: container }
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
